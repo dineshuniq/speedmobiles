@@ -1,36 +1,44 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Speed Mobiles — Service Center Platform
 
-## Getting Started
+Multi-branch repair job-sheet system for Speed Mobiles (speedmobileservice.in).
 
-First, run the development server:
+- **Public site** — services homepage + "Know your Service status" (QR link or job sheet no. + last 4 digits of mobile).
+- **Front Desk** (`/desk`) — dashboard (ready for pickup, recently checked by customers), job sheet intake & printing, customers.
+- **Technician** (`/tech`) — my queue, pick up unassigned jobs, status updates, remarks, tag / hand off to colleagues.
+- **Admin** (`/admin`) — branches (numbering, invoice prefix, printed T&C) and staff accounts.
+
+Stack: Next.js 16 (App Router, Cache Components) · Postgres 17 · Drizzle ORM · Better Auth (admin plugin) · Tailwind v4.
+
+## Local setup
 
 ```bash
+cp .env.example .env          # then fill in the secrets (see comments in the file)
+npm install
+npm run db:up                 # Postgres in Docker on :5433
+npm run db:migrate
+npm run db:seed               # branches + bootstrap admin (SEED_ADMIN_* in .env)
+npm run db:seed:demo          # optional: demo staff + 8 job sheets (SEED_STAFF_PASSWORD)
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Demo staff (after `db:seed:demo`): `desk.tambaram@`, `desk.pallavaram@`, `arun@`, `vignesh@`, `suresh@` — all `@speedmobiles.local`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Key rules
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Topic | Where |
+| --- | --- |
+| Job sheet numbers `PREFIX/SEQ` (e.g. `S1800002026/1783`), allocated atomically per branch | `createTicket` in `src/server/actions/tickets.ts` |
+| Who can do what on a ticket | `ticketCaps` in `src/server/access.ts` |
+| Internal stage → customer-facing status | `STAGE_TO_PUBLIC` in `src/lib/job-sheet.ts` |
+| Device password / pattern: AES-256-GCM, reveal is audited, erased 5 days after close | `src/lib/crypto-core.ts`, `src/server/purge.ts` |
+| Default printed T&C (overridable per branch) | `src/lib/terms.ts` |
 
-## Learn More
+`DEVICE_SECRET_KEY` encrypts stored passcodes — back it up with the database; losing it makes stored passcodes unreadable.
 
-To learn more about Next.js, take a look at the following resources:
+The purge runs daily via Vercel Cron (`vercel.json`, needs `CRON_SECRET`) and also opportunistically when the Front Desk dashboard loads.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Production notes
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- Set `APP_URL` to the public domain — it is encoded in every printed QR code.
+- The homepage is prerendered at build time, so `DATABASE_URL` must be available during the build.
+- The lookup rate limiter is in-memory per instance; move to Redis/Upstash if you scale out.

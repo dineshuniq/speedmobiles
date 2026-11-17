@@ -1,26 +1,75 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/*
+ * Speed Mobiles design tokens.
+ * Base: Apple-like neutrals (warm off-white canvas, near-black ink).
+ * Brand: the logo's charcoal wordmark + its yellow→orange→red "speed" gradient,
+ * used sparingly as an accent (never as large fills).
+ */
+@theme {
+  --color-canvas: #f7f7f5;
+  --color-surface: #ffffff;
+  --color-ink: #1d1d1f;
+  --color-ink-2: #3a3a3c;
+  --color-muted: #6e6e73;
+  --color-subtle: #a1a1a6;
+  --color-line: #e8e8ea;
+  --color-line-strong: #d2d2d7;
+  --color-brand: #414042;
+  --color-accent: #ee7a2f;
+  --color-accent-soft: #fff4ec;
+
+  --color-ok: #1b7a4b;
+  --color-ok-soft: #e9f6ef;
+  --color-warn: #9a5b06;
+  --color-warn-soft: #fdf3e1;
+  --color-bad: #b42318;
+  --color-bad-soft: #fdeceb;
+  --color-info: #2456c4;
+  --color-info-soft: #edf2fd;
+
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+
+  --shadow-soft: 0 1px 2px rgb(0 0 0 / 0.03), 0 10px 30px -14px rgb(0 0 0 / 0.1);
+  --shadow-lift: 0 2px 4px rgb(0 0 0 / 0.04), 0 24px 48px -20px rgb(0 0 0 / 0.18);
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+@utility bg-speed {
+  background-image: linear-gradient(90deg, #ffd43b 0%, #f7a535 45%, #e8423a 100%);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@utility text-speed {
+  background-image: linear-gradient(90deg, #f7a535 0%, #e8423a 100%);
+  background-clip: text;
+  color: transparent;
+}
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    background: var(--color-canvas);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-feature-settings: "ss01", "cv11";
+  }
+  ::selection {
+    background: #ffe2c9;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@media print {
+  @page {
+    size: A4;
+    margin: 8mm;
+  }
+  body {
+    background: white !important;
+  }
+  .no-print {
+    display: none !important;
+  }
 }
