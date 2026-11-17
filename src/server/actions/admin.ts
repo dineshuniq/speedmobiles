@@ -132,7 +132,8 @@ async function emailTaken(email: string, exceptId?: string) {
   });
 }
 
-export async function createStaff(_prev: ActionState, form: FormData): Promise<ActionState> {
+/** Create a staff login. Checks the admin session itself, so it is safe as a server action and from the API. */
+export async function createStaffCore(form: FormData): Promise<ActionState & { id?: string }> {
   await getActor("admin");
   const p = readStaff(form);
   const pw = passwordSchema.safeParse(str(form, "password"));
@@ -153,7 +154,13 @@ export async function createStaff(_prev: ActionState, form: FormData): Promise<A
     },
   });
   revalidatePath("/admin", "layout");
-  redirect(`/admin/staff/${user.id}?created=1`);
+  return { ok: true, message: "Account created.", id: user.id };
+}
+
+export async function createStaff(_prev: ActionState, form: FormData): Promise<ActionState> {
+  const r = await createStaffCore(form);
+  if (!r?.ok || !r.id) return r;
+  redirect(`/admin/staff/${r.id}?created=1`);
 }
 
 export async function updateStaff(id: string, _prev: ActionState, form: FormData): Promise<ActionState> {

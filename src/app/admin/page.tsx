@@ -1,39 +1,19 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { count, eq, inArray, sql } from "drizzle-orm";
 import { ArrowUpRight, Building2, Users } from "lucide-react";
 import { Card, CardHeader, PageHeader, Stat } from "@/components/ui/card";
-import { db } from "@/db";
-import { branches, tickets, users } from "@/db/schema";
-import { OPEN_STAGES } from "@/lib/job-sheet";
 import { formatINR } from "@/lib/utils";
 import { getActor } from "@/server/access";
+import { getAdminPulse } from "@/server/queries/admin";
 
 export const metadata: Metadata = { title: "Admin" };
 
 export default async function AdminHome() {
   await getActor("admin");
-  const monthStart = new Date(new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }).slice(0, 8) + "01T00:00:00+05:30");
-
-  const [perBranch, staffCounts] = await Promise.all([
-    db
-      .select({
-        id: branches.id,
-        name: branches.name,
-        isActive: branches.isActive,
-        open: sql<number>`count(${tickets.id}) filter (where ${inArray(tickets.stage, OPEN_STAGES)})::int`,
-        ready: sql<number>`count(${tickets.id}) filter (where ${tickets.stage} = 'done')::int`,
-        deliveredMonth: sql<number>`count(${tickets.id}) filter (where ${tickets.deliveredAt} >= ${monthStart.toISOString()}::timestamptz)::int`,
-        billedMonth: sql<number>`coalesce(sum(coalesce(${tickets.finalAmount}, ${tickets.estimatedCost})) filter (where ${tickets.deliveredAt} >= ${monthStart.toISOString()}::timestamptz), 0)::bigint`,
-      })
-      .from(branches)
-      .leftJoin(tickets, eq(tickets.branchId, branches.id))
-      .groupBy(branches.id)
-      .orderBy(branches.createdAt),
-    db.select({ role: users.role, n: count() }).from(users).where(eq(users.banned, false)).groupBy(users.role),
-  ]);
-  const staff = Object.fromEntries(staffCounts.map((r) => [r.role, r.n]));
-  const sum = (k: "open" | "ready" | "deliveredMonth") => perBranch.reduce((a, b) => a + b[k], 0);
+  const pulse = await getAdminPulse();
+  const perBranch = pulse.branches;
+  const staff = { front_desk: pulse.staff.frontDesk, technician: pulse.staff.technicians };
+  const sum = (k: "open" | "ready" | "deliveredMonth") => pulse.totals[k];
 
   return (
     <>

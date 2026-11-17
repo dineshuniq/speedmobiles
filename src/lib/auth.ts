@@ -2,7 +2,7 @@ import "server-only";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
-import { admin } from "better-auth/plugins";
+import { admin, bearer } from "better-auth/plugins";
 import { headers } from "next/headers";
 import { connection } from "next/server";
 import { redirect } from "next/navigation";
@@ -47,6 +47,7 @@ export const auth = betterAuth({
   },
   plugins: [
     admin({ ac, roles, defaultRole: "technician", adminRoles: ["admin"] }),
+    bearer(), // mobile app: Authorization: Bearer <session token>
     nextCookies(), // must be last
   ],
 });
