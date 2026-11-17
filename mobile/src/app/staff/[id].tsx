@@ -1,0 +1,81 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Stack, useLocalSearchParams } from "expo-router";
+import { useState } from "react";
+import { ScrollView, Switch, Text, View } from "react-native";
+import { useToast } from "@/components/toast";
+import { Button, Card, Input, KV, Row, SectionTitle } from "@/components/ui";
+import { api, ApiError } from "@/lib/api";
+import { makePassword } from "@/lib/format";
+import { success } from "@/lib/haptics";
+import { confirm } from "@/lib/hooks";
+import { C, S, T } from "@/lib/theme";
+import type { StaffRow } from "../(admin)/team";
+
+const ROLE = { technician: "Specialist", front_desk: "Front desk", admin: "Admin" } as const;
+
+export default function StaffDetail() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const { data = [] } = useQuery({ queryKey: ["staff"], queryFn: () => api<StaffRow[]>("admin/staff") });
+  const s = data.find((x) => x.id === id);
+  const [pw, setPw] = useState("");
+
+  const run = useMutation({
+    mutationFn: (v: { path: string; body: object }) => api<{ message?: string }>(`admin/staff/${id}/${v.path}`, { body: v.body }),
+    onSuccess: (r) => {
+      success();
+      toast({ text: r.message ?? "Saved.", tone: "ok" });
+      qc.invalidateQueries({ queryKey: ["staff"] });
+      setPw("");
+    },
+    onError: (e) => toast({ text: e instanceof ApiError ? e.message : "Couldn’t save.", tone: "bad" }),
+  });
+
+  if (!s) return null;
+  const active = !s.banned;
+
+  return (
+    <ScrollView style={{ backgroundColor: C.bg }} contentContainerStyle={{ padding: S.xl, gap: S.md, paddingBottom: 60, maxWidth: 640, width: "100%", alignSelf: "center" }} keyboardShouldPersistTaps="handled">
+      <Stack.Screen options={{ title: "" }} />
+      <Text style={T.hero}>{s.name}</Text>
+      <Text style={[T.body, { color: C.muted }]}>
+        {ROLE[s.role]} · {s.branchName ?? "All branches"}
+      </Text>
+
+      <Card style={{ paddingVertical: 6 }}>
+        <KV k="Sign-in email" v={s.email} />
+        <KV k="Mobile" v={s.phone ?? "—"} />
+      </Card>
+
+      <SectionTitle title="Access" />
+      <Card>
+        <Row style={{ justifyContent: "space-between" }}>
+          <View style={{ flex: 1 }}>
+            <Text style={T.bodyStrong}>{active ? "Can sign in" : "Deactivated"}</Text>
+            <Text style={T.small}>{active ? "Turning this off signs them out everywhere, immediately." : "History and assignments are kept."}</Text>
+          </View>
+          <Switch
+            value={active}
+            trackColor={{ true: C.ok }}
+            onValueChange={async (on) => {
+              if (!on && !(await confirm("Deactivate account?", `${s.name} will be signed out immediately.`, "Deactivate", true))) return;
+              run.mutate({ path: "active", body: { active: on } });
+            }}
+          />
+        </Row>
+      </Card>
+
+      <SectionTitle title="Reset password" />
+      <Card style={{ gap: 12 }}>
+        <Input value={pw} onChangeText={setPw} placeholder="New password (8+ characters)" autoCapitalize="none" autoCorrect={false} />
+        <Row gap={10}>
+          <Button title="Generate" icon="refresh-cw" variant="secondary" onPress={() => setPw(makePassword())} />
+          <Button title="Set password" variant="primary" style={{ flex: 1 }} disabled={pw.length < 8} loading={run.isPending} onPress={() => run.mutate({ path: "password", body: { password: pw } })} />
+        </Row>
+        <Text style={T.small}>They’ll be signed out and must use the new password. Share it privately.</Text>
+      </Card>
+      <Text style={[T.small, { textAlign: "center", marginTop: S.lg }]}>Change role or branch from the web admin.</Text>
+    </ScrollView>
+  );
+}

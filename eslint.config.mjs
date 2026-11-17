@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Expo staff app has its own tooling (npx expo lint)
+    "mobile/**",
   ]),
 ]);
 

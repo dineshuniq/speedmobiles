@@ -7,6 +7,8 @@ Multi-branch repair job-sheet system for Speed Mobiles (speedmobileservice.in).
 - **Technician** (`/tech`) — my queue, pick up unassigned jobs, status updates, remarks, tag / hand off to colleagues.
 - **Admin** (`/admin`) — branches (numbering, invoice prefix, printed T&C) and staff accounts.
 
+**Staff mobile app** (Android + iOS, Expo) lives in [`mobile/`](mobile/README.md) and uses the `/api/m` JSON API.
+
 Stack: Next.js 16 (App Router, Cache Components) · Postgres 17 · Drizzle ORM · Better Auth (admin plugin) · Tailwind v4.
 
 ## Local setup
