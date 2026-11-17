@@ -3,119 +3,140 @@ import {
   BadgeCheck,
   BatteryCharging,
   Camera,
+  Check,
+  Cpu,
   Droplets,
-  HardDrive,
+  Layers,
   Laptop,
   LockKeyhole,
   MapPin,
   Phone,
-  QrCode,
+  PlugZap,
   ReceiptText,
   RefreshCw,
+  ScanFace,
   ShieldCheck,
   Smartphone,
-  Wifi,
-  Wrench,
+  Tablet,
+  Volume2,
 } from "lucide-react";
-import { StatusLookupForm } from "@/components/public/status-lookup-form";
 import { ButtonLink } from "@/components/ui/button";
 import { branchAddress, getPublicBranches, telHref } from "@/server/queries/branches";
 
-const SERVICES = [
-  { icon: Smartphone, title: "Screen & display", body: "Cracked glass, touch faults, flicker or a black screen — restored to factory clarity." },
-  { icon: BatteryCharging, title: "Battery & charging", body: "Fast-draining, swollen or overheating batteries, and charging ports that won't connect." },
-  { icon: Droplets, title: "Water damage", body: "Careful board-level cleaning and recovery after spills, rain or a drop in the pool." },
-  { icon: Camera, title: "Camera, audio & sensors", body: "Blurry cameras, Face ID, speakers, microphones and earpiece receivers." },
-  { icon: RefreshCw, title: "Software & updates", body: "Boot loops, crashes, slow performance, OS updates and clean restores." },
-  { icon: HardDrive, title: "Data recovery", body: "Recovering photos, contacts and files from devices that won't start." },
-  { icon: Wifi, title: "Network & connectivity", body: "No signal, SIM not detected, Wi-Fi and Bluetooth faults." },
-  { icon: Laptop, title: "MacBook & laptops", body: "Keyboards, batteries, displays and logic-board repairs for laptops and iPads." },
+/** The iPhone repairs we lead with — the issues customers walk in with most. */
+const IPHONE_REPAIRS = [
+  { icon: Smartphone, title: "Screen replacement", body: "Cracked glass, dead touch, lines or a black display — restored with true colour and full touch response." },
+  { icon: BatteryCharging, title: "Battery replacement", body: "Fast drain, sudden shutdowns or a “Service” warning — back to all-day battery life." },
+  { icon: Volume2, title: "Speaker & earpiece", body: "Can’t hear callers, muffled audio or a silent loudspeaker — clear sound on every call." },
+  { icon: ScanFace, title: "Face ID & TrueDepth", body: "Face ID unavailable or not setting up — careful diagnosis of the TrueDepth system." },
+  { icon: Camera, title: "Camera repair", body: "Blurry, shaking or black rear and front cameras, and cracked camera lenses." },
+  { icon: PlugZap, title: "Charging port", body: "Loose cable, slow or no charging — cleaned, repaired or replaced." },
+  { icon: Layers, title: "Back glass", body: "Shattered rear glass replaced cleanly, so your iPhone looks and feels like new." },
+  { icon: Droplets, title: "Water damage", body: "Ultrasonic cleaning and board-level recovery after spills, rain or a drop in water." },
+  { icon: Cpu, title: "Board-level repair", body: "No power, boot loops or no network — component-level repair others turn away." },
+  { icon: RefreshCw, title: "Software & iOS restore", body: "Stuck on the Apple logo, update failures or a slow iPhone — restored, data-first." },
 ];
 
 const PROMISES = [
-  { icon: ReceiptText, title: "Clear estimates", body: "You approve the cost before we start. No surprises at the counter." },
-  { icon: BadgeCheck, title: "Warranty on repairs", body: "Up to 6 months warranty, depending on the repair and part used." },
-  { icon: ShieldCheck, title: "Tested before handover", body: "Every device goes through a functional checklist before and after repair." },
-  { icon: LockKeyhole, title: "Your privacy, protected", body: "Passcodes are stored encrypted and erased within 5 days of delivery." },
+  { icon: ReceiptText, title: "Approve before we repair", body: "Every job starts with a clear estimate. If anything changes, we call you first." },
+  { icon: BadgeCheck, title: "Up to 6 months warranty", body: "Written on your job sheet — covering the part we fitted and the work we did." },
+  { icon: ShieldCheck, title: "Checked in, tested out", body: "Touch, Face ID, cameras, speaker, mic, charging and receiver — tested with you at drop-off and again before handover." },
+  { icon: LockKeyhole, title: "Your data stays yours", body: "Passcodes are stored encrypted, seen only by your technician, and erased within 5 days of delivery." },
+];
+
+const OTHER_DEVICES = [
+  { icon: Tablet, title: "iPad", body: "Screens, batteries, charging ports and software for every iPad line." },
+  { icon: Laptop, title: "MacBook & laptops", body: "Keyboards, batteries, displays and logic-board repairs." },
+  { icon: Smartphone, title: "Android phones", body: "Samsung, OnePlus, Xiaomi, Vivo, Oppo and more — screens, batteries and board work." },
 ];
 
 const STEPS = [
-  { n: "01", title: "Drop off", body: "Visit a branch. We check your device with you and hand you a job sheet with a QR code." },
-  { n: "02", title: "Diagnose & repair", body: "Our technicians diagnose the fault. If anything changes, we call you before going ahead." },
-  { n: "03", title: "Track & collect", body: "Scan the QR any time to see progress. When it says Done, it's ready for you." },
+  { n: "01", title: "Drop off", body: "Walk into a branch. We check your iPhone with you and hand you a job sheet with a QR code." },
+  { n: "02", title: "Diagnose & repair", body: "A specialist finds the real fault. You approve the estimate before any work begins." },
+  { n: "03", title: "Track & collect", body: "Scan the QR any time to follow progress. When it says Done, it’s ready for you." },
 ];
 
 export default async function HomePage() {
-  const branches = await getPublicBranches();
+  // Lead with the iPhone-branded branch (Tambaram: "iPhone & iPad Repairs").
+  const isIphone = (b: { displayName: string | null }) => /iphone/i.test(b.displayName ?? "");
+  const branches = [...(await getPublicBranches())].sort((a, b) => Number(isIphone(b)) - Number(isIphone(a)));
+  const tambaram = branches.find((b) => b.phone) ?? branches[0];
 
   return (
     <>
-      {/* ── Hero ─────────────────────────────────────────────────────── */}
+      {/* ── Hero: iPhone specialists ──────────────────────────────────── */}
       <section className="relative overflow-hidden">
-        <div
-          aria-hidden
-          className="pointer-events-none absolute -top-40 right-[-10%] h-[520px] w-[520px] rounded-full bg-speed opacity-[0.10] blur-[120px]"
-        />
-        <div className="mx-auto grid max-w-6xl items-center gap-14 px-4 pt-16 pb-20 sm:px-6 md:pt-24 md:pb-28 lg:grid-cols-[1.15fr_1fr]">
+        <div aria-hidden className="pointer-events-none absolute -top-48 right-[-12%] h-[620px] w-[620px] rounded-full bg-speed opacity-[0.12] blur-[130px]" />
+        <div className="mx-auto grid max-w-6xl items-center gap-16 px-4 pt-14 pb-20 sm:px-6 md:pt-20 md:pb-28 lg:grid-cols-[1.2fr_1fr]">
           <div>
             <p className="inline-flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1 text-[12px] font-medium text-ink-2">
               <span className="size-1.5 rounded-full bg-speed" />
-              iPhone · iPad · Android · MacBook
+              iPhone repair specialists · Tambaram &amp; Pallavaram
             </p>
-            <h1 className="mt-6 text-[44px] font-semibold leading-[1.04] tracking-[-0.035em] sm:text-[60px]">
-              Revive your phone
+            <h1 className="mt-6 text-[46px] font-semibold leading-[1.02] tracking-[-0.04em] sm:text-[66px]">
+              Your iPhone,
               <br />
-              <span className="text-muted">to perfection.</span>
+              <span className="text-speed">repaired right.</span>
             </h1>
-            <p className="mt-6 max-w-lg text-[17px] leading-relaxed text-ink-2">
-              Expert repairs in Tambaram and Pallavaram — honest estimates, quality parts and a warranty on every job.
+            <p className="mt-6 max-w-xl text-[18px] leading-relaxed text-ink-2">
+              Screens, batteries, Face ID, cameras and board-level faults — diagnosed by specialists, repaired with care,
+              tested before it’s back in your hand, and backed by up to 6 months warranty.
             </p>
             <div className="mt-9 flex flex-wrap items-center gap-3">
-              <ButtonLink href="/status" size="lg">
-                Know your Service status
+              <ButtonLink href="#branches" size="lg">
+                Visit a branch
                 <ArrowRight className="size-4" />
               </ButtonLink>
-              <ButtonLink href="#branches" size="lg" variant="secondary">
-                Visit a branch
-              </ButtonLink>
+              {tambaram?.phone && (
+                <ButtonLink href={telHref(tambaram.phone)} size="lg" variant="secondary">
+                  <Phone className="size-4" />
+                  Call {tambaram.phone}
+                </ButtonLink>
+              )}
             </div>
+            <ul className="mt-10 grid max-w-xl gap-x-6 gap-y-3 text-[14px] text-ink-2 sm:grid-cols-3">
+              {["Up to 6 months warranty", "8-point test, in and out", "You approve every rupee"].map((t) => (
+                <li key={t} className="flex items-center gap-2">
+                  <span className="grid size-5 shrink-0 place-items-center rounded-full bg-ink text-white">
+                    <Check className="size-3" strokeWidth={3} />
+                  </span>
+                  {t}
+                </li>
+              ))}
+            </ul>
           </div>
 
-          <div className="rounded-[28px] border border-line/80 bg-surface p-7 shadow-lift sm:p-8">
-            <div className="mb-6 flex items-start gap-4">
-              <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-canvas">
-                <QrCode className="size-5 text-ink-2" />
-              </span>
-              <div>
-                <h2 className="text-[17px] font-semibold tracking-[-0.01em]">Know your Service status</h2>
-                <p className="mt-0.5 text-[13px] text-muted">Use the job sheet number printed on your receipt.</p>
-              </div>
-            </div>
-            <StatusLookupForm compact />
-          </div>
+          <PhoneShowcase />
         </div>
       </section>
 
-      {/* ── Services ─────────────────────────────────────────────────── */}
-      <section id="services" className="scroll-mt-20 border-t border-line/60 bg-surface">
+      {/* ── iPhone repairs ─────────────────────────────────────────────── */}
+      <section id="iphone" className="scroll-mt-20 border-t border-line/60 bg-surface">
         <div className="mx-auto max-w-6xl px-4 py-20 sm:px-6 md:py-28">
-          <SectionHeading eyebrow="Services" title="Everything your device needs." body="From a cracked screen to a board-level fault — diagnosed carefully and repaired properly." />
-          <div className="mt-14 grid gap-px overflow-hidden rounded-3xl border border-line/80 bg-line/80 sm:grid-cols-2 lg:grid-cols-4">
-            {SERVICES.map(({ icon: Icon, title, body }) => (
-              <div key={title} className="group bg-surface p-7 transition-colors hover:bg-canvas/60">
+          <div className="flex flex-wrap items-end justify-between gap-6">
+            <SectionHeading
+              eyebrow="iPhone repair"
+              title="Every iPhone fault, handled by specialists."
+              body="From the newest models to older iPhones still going strong — we repair what others replace."
+            />
+            <ButtonLink href="#branches" variant="secondary">Get an estimate</ButtonLink>
+          </div>
+          <div className="mt-14 grid gap-px overflow-hidden rounded-3xl border border-line/80 bg-line/80 sm:grid-cols-2 lg:grid-cols-5">
+            {IPHONE_REPAIRS.map(({ icon: Icon, title, body }) => (
+              <div key={title} className="bg-surface p-6 transition-colors hover:bg-canvas/60">
                 <Icon className="size-[22px] text-ink-2" strokeWidth={1.6} />
-                <h3 className="mt-6 text-[15px] font-semibold tracking-[-0.01em]">{title}</h3>
-                <p className="mt-2 text-[14px] leading-relaxed text-muted">{body}</p>
+                <h3 className="mt-5 text-[15px] font-semibold tracking-[-0.01em]">{title}</h3>
+                <p className="mt-2 text-[13.5px] leading-relaxed text-muted">{body}</p>
               </div>
             ))}
           </div>
         </div>
       </section>
 
-      {/* ── Promise ──────────────────────────────────────────────────── */}
+      {/* ── Why us ─────────────────────────────────────────────────────── */}
       <section className="border-t border-line/60">
         <div className="mx-auto max-w-6xl px-4 py-20 sm:px-6 md:py-28">
-          <SectionHeading eyebrow="Our promise" title="Quality you can rely on." />
+          <SectionHeading eyebrow="Why Speed Mobiles" title="Repairs you can trust with your iPhone." />
           <div className="mt-14 grid gap-10 sm:grid-cols-2 lg:grid-cols-4">
             {PROMISES.map(({ icon: Icon, title, body }) => (
               <div key={title}>
@@ -130,35 +151,45 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* ── How it works ─────────────────────────────────────────────── */}
-      <section id="how-it-works" className="scroll-mt-20 border-t border-line/60 bg-surface">
+      {/* ── Other devices ──────────────────────────────────────────────── */}
+      <section id="devices" className="scroll-mt-20 border-t border-line/60 bg-surface">
+        <div className="mx-auto max-w-6xl px-4 py-20 sm:px-6 md:py-24">
+          <SectionHeading eyebrow="Beyond iPhone" title="The same care for your other devices." />
+          <div className="mt-12 grid gap-6 md:grid-cols-3">
+            {OTHER_DEVICES.map(({ icon: Icon, title, body }) => (
+              <div key={title} className="rounded-3xl border border-line/80 bg-canvas/50 p-7">
+                <Icon className="size-[22px] text-ink-2" strokeWidth={1.6} />
+                <h3 className="mt-6 text-[17px] font-semibold tracking-[-0.015em]">{title}</h3>
+                <p className="mt-2 text-[14px] leading-relaxed text-muted">{body}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ── How it works ───────────────────────────────────────────────── */}
+      <section id="how-it-works" className="scroll-mt-20 border-t border-line/60">
         <div className="mx-auto max-w-6xl px-4 py-20 sm:px-6 md:py-28">
           <SectionHeading eyebrow="How it works" title="Simple, transparent, tracked." />
           <ol className="mt-14 grid gap-6 md:grid-cols-3">
             {STEPS.map((s) => (
-              <li key={s.n} className="rounded-3xl border border-line/80 bg-canvas/50 p-8">
+              <li key={s.n} className="rounded-3xl border border-line/80 bg-surface p-8">
                 <span className="font-mono text-[13px] text-subtle">{s.n}</span>
                 <h3 className="mt-8 text-[19px] font-semibold tracking-[-0.015em]">{s.title}</h3>
                 <p className="mt-2 text-[14px] leading-relaxed text-muted">{s.body}</p>
               </li>
             ))}
           </ol>
-          <div className="mt-12 flex justify-center">
-            <ButtonLink href="/status" size="lg">
-              <Wrench className="size-4" />
-              Track a repair
-            </ButtonLink>
-          </div>
         </div>
       </section>
 
-      {/* ── Branches ─────────────────────────────────────────────────── */}
-      <section id="branches" className="scroll-mt-20 border-t border-line/60">
+      {/* ── Branches ───────────────────────────────────────────────────── */}
+      <section id="branches" className="scroll-mt-20 border-t border-line/60 bg-surface">
         <div className="mx-auto max-w-6xl px-4 py-20 sm:px-6 md:py-28">
-          <SectionHeading eyebrow="Branches" title="Walk in. We'll take it from here." />
+          <SectionHeading eyebrow="Branches" title="Walk in. We’ll take it from here." />
           <div className="mt-14 grid gap-6 md:grid-cols-2">
             {branches.map((b) => (
-              <article key={b.id} className="flex flex-col rounded-3xl border border-line/80 bg-surface p-8 shadow-soft">
+              <article key={b.id} className="flex flex-col rounded-3xl border border-line/80 bg-canvas/40 p-8">
                 <p className="text-[12px] font-medium uppercase tracking-[0.08em] text-muted">{b.displayName ?? "Speed Mobiles"}</p>
                 <h3 className="mt-2 text-[24px] font-semibold tracking-[-0.02em]">{b.name}</h3>
                 {branchAddress(b) && (
@@ -186,6 +217,45 @@ export default async function HomePage() {
         </div>
       </section>
     </>
+  );
+}
+
+/** Illustrated phone showing a post-repair test report — mirrors our real 8-point checklist. */
+function PhoneShowcase() {
+  const checks = ["Display & touch", "Face ID", "Main camera", "Front camera", "Speaker", "Microphone", "Charging", "Earpiece"];
+  return (
+    <div className="relative mx-auto hidden w-full max-w-[380px] sm:block" aria-hidden>
+      <div className="relative mx-auto w-[290px] rounded-[54px] bg-ink p-[11px] shadow-[0_40px_80px_-30px_rgb(0_0_0/0.45)]">
+        <div className="relative overflow-hidden rounded-[44px] bg-canvas px-5 pt-12 pb-7">
+          <div className="absolute top-3 left-1/2 h-[26px] w-[92px] -translate-x-1/2 rounded-full bg-ink" />
+          <p className="text-[11px] font-medium uppercase tracking-[0.1em] text-muted">Repair report</p>
+          <p className="mt-1 text-[19px] font-semibold tracking-[-0.02em]">iPhone 13</p>
+          <p className="text-[12px] text-muted">Earpiece speaker replaced</p>
+          <ul className="mt-5 divide-y divide-line rounded-2xl bg-surface px-4 shadow-soft">
+            {checks.map((c) => (
+              <li key={c} className="flex items-center justify-between py-[9px] text-[12.5px]">
+                <span className="text-ink-2">{c}</span>
+                <span className="grid size-[18px] place-items-center rounded-full bg-ok text-white">
+                  <Check className="size-2.5" strokeWidth={3.5} />
+                </span>
+              </li>
+            ))}
+          </ul>
+          <div className="mt-5 flex items-center justify-center gap-2 rounded-full bg-ink py-2.5 text-[12.5px] font-medium text-white">
+            <span className="size-1.5 rounded-full bg-ok" />
+            Passed · Ready for pickup
+          </div>
+        </div>
+      </div>
+      <div className="absolute -top-3 -left-2 rounded-2xl border border-line/80 bg-surface/95 px-4 py-3 shadow-lift backdrop-blur sm:-left-6">
+        <p className="text-[11px] text-muted">Warranty</p>
+        <p className="text-[15px] font-semibold tracking-[-0.01em]">Up to 6 months</p>
+      </div>
+      <div className="absolute right-0 bottom-20 rounded-2xl border border-line/80 bg-surface/95 px-4 py-3 shadow-lift backdrop-blur sm:-right-4">
+        <p className="text-[11px] text-muted">Estimate approved</p>
+        <p className="text-[15px] font-semibold tracking-[-0.01em]">Before any work</p>
+      </div>
+    </div>
   );
 }
 

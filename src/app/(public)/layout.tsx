@@ -12,7 +12,8 @@ export default async function PublicLayout({ children }: { children: React.React
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-6 px-4 sm:px-6">
           <Logo height={30} />
           <nav className="hidden items-center gap-1 text-[14px] text-ink-2 md:flex">
-            <Link href="/#services" className="rounded-full px-3.5 py-2 hover:bg-black/[0.04]">Services</Link>
+            <Link href="/#iphone" className="rounded-full px-3.5 py-2 hover:bg-black/[0.04]">iPhone repair</Link>
+            <Link href="/#devices" className="rounded-full px-3.5 py-2 hover:bg-black/[0.04]">Other devices</Link>
             <Link href="/#how-it-works" className="rounded-full px-3.5 py-2 hover:bg-black/[0.04]">How it works</Link>
             <Link href="/#branches" className="rounded-full px-3.5 py-2 hover:bg-black/[0.04]">Branches</Link>
           </nav>
