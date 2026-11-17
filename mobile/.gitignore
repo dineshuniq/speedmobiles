@@ -42,5 +42,5 @@ example
 /ios
 /android
 
-# local env (API URL for dev)
+# local env (dev-only API URL; never baked into release builds)
 .env*.local
