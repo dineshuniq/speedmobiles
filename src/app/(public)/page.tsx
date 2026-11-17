@@ -7,7 +7,6 @@ import {
   Cpu,
   Droplets,
   Layers,
-  Laptop,
   LockKeyhole,
   MapPin,
   Phone,
@@ -17,9 +16,11 @@ import {
   ScanFace,
   ShieldCheck,
   Smartphone,
-  Tablet,
   Volume2,
+  Zap,
 } from "lucide-react";
+import { Faq, faqJsonLd } from "@/components/public/faq";
+import { ServiceMenu } from "@/components/public/service-menu";
 import { ButtonLink } from "@/components/ui/button";
 import { branchAddress, getPublicBranches, telHref } from "@/server/queries/branches";
 
@@ -44,12 +45,6 @@ const PROMISES = [
   { icon: LockKeyhole, title: "Your data stays yours", body: "Passcodes are stored encrypted, seen only by your technician, and erased within 5 days of delivery." },
 ];
 
-const OTHER_DEVICES = [
-  { icon: Tablet, title: "iPad", body: "Screens, batteries, charging ports and software for every iPad line." },
-  { icon: Laptop, title: "MacBook & laptops", body: "Keyboards, batteries, displays and logic-board repairs." },
-  { icon: Smartphone, title: "Android phones", body: "Samsung, OnePlus, Xiaomi, Vivo, Oppo and more — screens, batteries and board work." },
-];
-
 const STEPS = [
   { n: "01", title: "Drop off", body: "Walk into a branch. We check your iPhone with you and hand you a job sheet with a QR code." },
   { n: "02", title: "Diagnose & repair", body: "A specialist finds the real fault. You approve the estimate before any work begins." },
@@ -69,10 +64,7 @@ export default async function HomePage() {
         <div aria-hidden className="pointer-events-none absolute -top-48 right-[-12%] h-[620px] w-[620px] rounded-full bg-speed opacity-[0.12] blur-[130px]" />
         <div className="mx-auto grid max-w-6xl items-center gap-16 px-4 pt-14 pb-20 sm:px-6 md:pt-20 md:pb-28 lg:grid-cols-[1.2fr_1fr]">
           <div>
-            <p className="inline-flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1 text-[12px] font-medium text-ink-2">
-              <span className="size-1.5 rounded-full bg-speed" />
-              iPhone repair specialists · Tambaram &amp; Pallavaram
-            </p>
+            <SpecialistBadge />
             <h1 className="mt-6 text-[46px] font-semibold leading-[1.02] tracking-[-0.04em] sm:text-[66px]">
               Your iPhone,
               <br />
@@ -151,19 +143,15 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* ── Other devices ──────────────────────────────────────────────── */}
-      <section id="devices" className="scroll-mt-20 border-t border-line/60 bg-surface">
-        <div className="mx-auto max-w-6xl px-4 py-20 sm:px-6 md:py-24">
-          <SectionHeading eyebrow="Beyond iPhone" title="The same care for your other devices." />
-          <div className="mt-12 grid gap-6 md:grid-cols-3">
-            {OTHER_DEVICES.map(({ icon: Icon, title, body }) => (
-              <div key={title} className="rounded-3xl border border-line/80 bg-canvas/50 p-7">
-                <Icon className="size-[22px] text-ink-2" strokeWidth={1.6} />
-                <h3 className="mt-6 text-[17px] font-semibold tracking-[-0.015em]">{title}</h3>
-                <p className="mt-2 text-[14px] leading-relaxed text-muted">{body}</p>
-              </div>
-            ))}
-          </div>
+      {/* ── Full service menu ──────────────────────────────────────────── */}
+      <section id="services" className="scroll-mt-20 border-t border-line/60 bg-surface">
+        <div className="mx-auto max-w-6xl px-4 py-20 sm:px-6 md:py-28">
+          <SectionHeading
+            eyebrow="All services"
+            title="Whatever happened, we’ve seen it before."
+            body="Dropped, drowned, drained or just slow — here’s everything we fix across your Apple devices, and Android too."
+          />
+          <ServiceMenu callHref={tambaram?.phone ? telHref(tambaram.phone) : undefined} />
         </div>
       </section>
 
@@ -183,13 +171,32 @@ export default async function HomePage() {
         </div>
       </section>
 
+      {/* ── FAQ ────────────────────────────────────────────────────────── */}
+      <section id="faq" className="scroll-mt-20 border-t border-line/60 bg-surface">
+        <div className="mx-auto grid max-w-6xl gap-12 px-4 py-20 sm:px-6 md:py-28 lg:grid-cols-[1fr_1.6fr]">
+          <div>
+            <SectionHeading eyebrow="FAQ" title="Good questions. Straight answers." />
+            <p className="mt-5 max-w-sm text-[15px] leading-relaxed text-muted">
+              Still wondering about something? Call us — we’d rather answer a question than fix a misunderstanding.
+            </p>
+            {tambaram?.phone && (
+              <ButtonLink href={telHref(tambaram.phone)} variant="secondary" className="mt-6">
+                <Phone className="size-4" /> {tambaram.phone}
+              </ButtonLink>
+            )}
+          </div>
+          <Faq />
+        </div>
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd()) }} />
+      </section>
+
       {/* ── Branches ───────────────────────────────────────────────────── */}
-      <section id="branches" className="scroll-mt-20 border-t border-line/60 bg-surface">
+      <section id="branches" className="scroll-mt-20 border-t border-line/60">
         <div className="mx-auto max-w-6xl px-4 py-20 sm:px-6 md:py-28">
           <SectionHeading eyebrow="Branches" title="Walk in. We’ll take it from here." />
           <div className="mt-14 grid gap-6 md:grid-cols-2">
             {branches.map((b) => (
-              <article key={b.id} className="flex flex-col rounded-3xl border border-line/80 bg-canvas/40 p-8">
+              <article key={b.id} className="flex flex-col rounded-3xl border border-line/80 bg-surface p-8 shadow-soft">
                 <p className="text-[12px] font-medium uppercase tracking-[0.08em] text-muted">{b.displayName ?? "Speed Mobiles"}</p>
                 <h3 className="mt-2 text-[24px] font-semibold tracking-[-0.02em]">{b.name}</h3>
                 {branchAddress(b) && (
@@ -265,6 +272,21 @@ function SectionHeading({ eyebrow, title, body }: { eyebrow: string; title: stri
       <p className="text-[13px] font-medium text-accent">{eyebrow}</p>
       <h2 className="mt-3 text-[34px] font-semibold leading-[1.1] tracking-[-0.03em] sm:text-[42px]">{title}</h2>
       {body && <p className="mt-4 text-[17px] leading-relaxed text-muted">{body}</p>}
+    </div>
+  );
+}
+
+/** Our own trust mark — deliberately not Apple branding (Speed Mobiles is independent). */
+function SpecialistBadge() {
+  return (
+    <div className="inline-flex items-center gap-3 rounded-full border border-line bg-surface py-1.5 pr-4 pl-1.5 shadow-soft">
+      <span className="grid size-8 place-items-center rounded-full bg-speed text-white shadow-[inset_0_-2px_6px_rgb(0_0_0/0.15)]">
+        <Zap className="size-4 fill-white" strokeWidth={0} />
+      </span>
+      <span className="leading-tight">
+        <span className="block text-[13px] font-semibold tracking-[-0.01em]">Independent iPhone Specialists</span>
+        <span className="block text-[11px] text-muted">Speed Mobiles · Tambaram &amp; Pallavaram</span>
+      </span>
     </div>
   );
 }

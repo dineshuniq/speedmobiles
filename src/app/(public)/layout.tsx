@@ -1,3 +1,4 @@
+import { LockKeyhole } from "lucide-react";
 import Link from "next/link";
 import { Logo } from "@/components/brand/logo";
 import { ButtonLink } from "@/components/ui/button";
@@ -13,11 +14,20 @@ export default async function PublicLayout({ children }: { children: React.React
           <Logo height={30} />
           <nav className="hidden items-center gap-1 text-[14px] text-ink-2 md:flex">
             <Link href="/#iphone" className="rounded-full px-3.5 py-2 hover:bg-black/[0.04]">iPhone repair</Link>
-            <Link href="/#devices" className="rounded-full px-3.5 py-2 hover:bg-black/[0.04]">Other devices</Link>
-            <Link href="/#how-it-works" className="rounded-full px-3.5 py-2 hover:bg-black/[0.04]">How it works</Link>
+            <Link href="/#services" className="rounded-full px-3.5 py-2 hover:bg-black/[0.04]">All services</Link>
+            <Link href="/#faq" className="rounded-full px-3.5 py-2 hover:bg-black/[0.04]">FAQ</Link>
             <Link href="/#branches" className="rounded-full px-3.5 py-2 hover:bg-black/[0.04]">Branches</Link>
           </nav>
-          <ButtonLink href="/status" size="sm">Know your Service status</ButtonLink>
+          <div className="flex items-center gap-4">
+            <Link
+              href="/login"
+              className="hidden items-center gap-1.5 text-[12.5px] text-muted transition-colors hover:text-ink sm:inline-flex"
+            >
+              <LockKeyhole className="size-3.5" strokeWidth={1.8} />
+              For Employees
+            </Link>
+            <ButtonLink href="/status" size="sm">Know your Service status</ButtonLink>
+          </div>
         </div>
       </header>
 
@@ -53,6 +63,11 @@ export default async function PublicLayout({ children }: { children: React.React
             <p>© <Year /> Speed Mobiles · speedmobileservice.in</p>
             <Link href="/login" className="hover:text-ink">Staff sign in</Link>
           </div>
+          <p className="mx-auto max-w-6xl px-4 pb-6 text-[11px] leading-relaxed text-subtle sm:px-6">
+            Speed Mobiles is an independent repair service and is not affiliated with, authorised or endorsed by Apple Inc.
+            iPhone, iPad, Apple Watch, MacBook, Face ID and iOS are trademarks of Apple Inc., used here only to describe the
+            devices we repair.
+          </p>
         </div>
       </footer>
     </div>
