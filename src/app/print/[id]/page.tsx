@@ -8,6 +8,7 @@ import { PrintToolbar } from "@/components/desk/print-toolbar";
 import { db } from "@/db";
 import { ticketEvents } from "@/db/schema";
 import { PUBLIC_STATUS_LABEL, SERVICE_TYPE_LABEL, STAGE_TO_PUBLIC, jobSheetToSlug } from "@/lib/job-sheet";
+import { appUrl } from "@/lib/app-url";
 import { decryptSecret } from "@/lib/secrets";
 import { termsFor } from "@/lib/terms";
 import { cn, fmtDate, fmtDateTime, formatINR } from "@/lib/utils";
@@ -28,8 +29,7 @@ export default async function PrintPage({ params, searchParams }: PageProps<"/pr
   if (!t) notFound();
   if (!(await ticketCaps(actor, t)).print) notFound();
 
-  const appUrl = process.env.APP_URL ?? "http://localhost:3000";
-  const statusUrl = `${appUrl}/status/${jobSheetToSlug(t.jobSheetNo)}?k=${t.statusKey}`;
+  const statusUrl = `${appUrl()}/status/${jobSheetToSlug(t.jobSheetNo)}?k=${t.statusKey}`;
   const qr = await QRCode.toString(statusUrl, { type: "svg", margin: 0, errorCorrectionLevel: "M", color: { dark: "#1d1d1f", light: "#ffffff00" } });
   const barcode = toSVG({ bcid: "code128", text: t.jobSheetNo, height: 9, scale: 2, includetext: false });
 

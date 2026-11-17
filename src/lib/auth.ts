@@ -11,7 +11,16 @@ import { db } from "@/db";
 import * as schema from "@/db/schema";
 import { ac, roles, type Role } from "./permissions";
 
+// On Vercel, fall back to the system-provided domains so preview and production both work.
+const host = (h?: string) => (h ? `https://${h}` : undefined);
+const baseURL = process.env.BETTER_AUTH_URL ?? host(process.env.VERCEL_PROJECT_PRODUCTION_URL);
+const trustedOrigins = [process.env.VERCEL_URL, process.env.VERCEL_BRANCH_URL, process.env.VERCEL_PROJECT_PRODUCTION_URL]
+  .map(host)
+  .filter((o): o is string => !!o);
+
 export const auth = betterAuth({
+  baseURL,
+  trustedOrigins,
   database: drizzleAdapter(db, {
     provider: "pg",
     schema: {

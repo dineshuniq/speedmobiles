@@ -10,10 +10,11 @@ import { eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import * as s from "../src/db/schema";
+import { databaseUrl } from "../src/db/url";
 import { encryptSecret, generateStatusKey } from "../src/lib/crypto-core";
 import { PRE_REPAIR_CHECKS, formatJobSheetNo, type ChecklistEntry, type TicketStage } from "../src/lib/job-sheet";
 
-const client = postgres(process.env.DATABASE_URL!, { max: 1 });
+const client = postgres(databaseUrl("migrate"), { max: 1, prepare: false });
 const db = drizzle(client, { schema: s });
 
 const H = 3_600_000;

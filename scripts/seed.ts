@@ -11,8 +11,9 @@ import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import * as schema from "../src/db/schema";
+import { databaseUrl } from "../src/db/url";
 
-const client = postgres(process.env.DATABASE_URL!, { max: 1 });
+const client = postgres(databaseUrl("migrate"), { max: 1, prepare: false });
 const db = drizzle(client, { schema });
 
 async function main() {

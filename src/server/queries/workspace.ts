@@ -1,5 +1,6 @@
 import "server-only";
 import { notFound } from "next/navigation";
+import { appUrl } from "@/lib/app-url";
 import { ticketCaps, type Actor } from "../access";
 import { getTicketDetail, listTechnicians, recentReveals } from "./tickets";
 
@@ -11,5 +12,5 @@ export async function loadWorkspace(actor: Actor, id: string) {
   const caps = await ticketCaps(actor, t);
   if (!caps.view) notFound();
   const [technicians, reveals] = await Promise.all([listTechnicians(), caps.revealCredentials ? recentReveals(id) : []]);
-  return { t, caps, technicians, reveals, appUrl: process.env.APP_URL ?? "http://localhost:3000" };
+  return { t, caps, technicians, reveals, appUrl: appUrl() };
 }
