@@ -21,7 +21,23 @@ npm run db:seed:demo          # optional: demo staff + 8 job sheets (SEED_STAFF_
 npm run dev
 ```
 
-Demo staff (after `db:seed:demo`): `desk.tambaram@`, `desk.pallavaram@`, `arun@`, `vignesh@`, `suresh@` — all `@speedmobiles.local`.
+## Test logins (test data only)
+
+All accounts use the password **`Speed@123`** (local and the Supabase test database).
+
+| Role | Email | Branch |
+| --- | --- | --- |
+| Admin | `admin@speedmobiles.local` | All |
+| Front Desk | `desk.tambaram@speedmobiles.local` | Tambaram |
+| Front Desk | `desk.pallavaram@speedmobiles.local` | Pallavaram |
+| Technician | `arun@speedmobiles.local` | Tambaram |
+| Technician | `vignesh@speedmobiles.local` | Tambaram |
+| Technician | `suresh@speedmobiles.local` | Pallavaram |
+
+Customer status check: `/status` → job sheet `S1800002026/1783`, last 4 digits `2345`.
+
+To reset every login to one password: `TEST_PASSWORD=... npx tsx scripts/reset-test-passwords.ts`.
+**Before real customer data goes in, change all of these** (Admin → Staff → Reset password).
 
 ## Key rules
 
