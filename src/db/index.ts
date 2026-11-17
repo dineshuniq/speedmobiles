@@ -11,8 +11,12 @@ const client =
   globalForDb.pg ??
   postgres(databaseUrl(), {
     max: process.env.VERCEL ? 5 : 10,
-    // Supabase's transaction pooler (PgBouncer, :6543) does not support prepared statements.
+    // Supabase's transaction pooler (:6543) does not support prepared statements…
     prepare: false,
+    // …nor pipelined queries: when more queries are in flight than `max`, postgres.js
+    // pipelines the extras onto busy connections and they never return through the
+    // pooler (this hung the Front Desk dashboard on Vercel). One query per connection.
+    max_pipeline: 1,
   });
 if (process.env.NODE_ENV !== "production") globalForDb.pg = client;
 
