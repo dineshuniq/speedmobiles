@@ -7,51 +7,51 @@ import { Plus } from "lucide-react";
 export const FAQS = [
   {
     q: "How much will my repair cost?",
-    a: "You’ll get a clear estimate at the counter before we touch anything. If we open it up and find something else, we call you first — nothing extra happens without your OK.",
+    a: "We'll check your phone at the counter and tell you the price before we start. If we open it up and find another problem, we'll call you first. Nothing extra gets done unless you say yes.",
   },
   {
     q: "Is there a charge if I decide not to repair?",
-    a: "Some faults — no power, water damage, board issues — need detailed diagnosis to pin down. If you choose not to go ahead after that, a small diagnosis charge may apply. We always tell you before we start, never after.",
+    a: "Some problems, like no power, water damage or board faults, take time to track down. If you decide not to go ahead after we've done that work, there may be a small diagnosis charge. You'll know about it before we start, not after.",
   },
   {
     q: "How long will it take?",
-    a: "Many screen and battery jobs are ready the same day when the part is in stock. Board-level and water-damage repairs take longer. Your expected delivery date is printed on your job sheet, and you can follow progress any time with the QR code.",
+    a: "Screen and battery jobs are often ready the same day if we have the part in stock. Water damage and board repairs need more time. We write the expected date on your job sheet, and you can scan its QR code anytime to see how it's going.",
   },
   {
     q: "Will I lose my photos and data?",
-    a: "Most repairs never touch your data — but no repair shop can promise that, especially with water damage or board faults. Please back up to iCloud or your computer before you come in. Can’t back up? Tell us, and we’ll take extra care.",
+    a: "Most repairs don't touch your data at all. Still, nobody can fully guarantee it, especially with water damage or board problems. So please back up to iCloud or your computer before you come in. If you can't, just tell us and we'll be extra careful.",
   },
   {
     q: "Why do you ask for my passcode?",
-    a: "So we can test everything properly — Face ID, cameras, calls, charging — before and after the repair. It’s stored encrypted, only your technician sees it, and it’s erased 5 days after you collect. Rather not share it? That’s fine — we’ll test what we can and note it on your job sheet.",
+    a: "So we can properly test your phone before and after the repair: Face ID, cameras, calls and charging. Only your technician can see it, it's stored encrypted, and we delete it 5 days after you collect your phone. If you'd rather not share it, that's okay. We'll test what we can and note it on your job sheet.",
   },
   {
     q: "What does the warranty cover?",
-    a: "Up to 6 months on the part we replaced and the work we did — the exact period is printed on your job sheet. It doesn’t cover new drops, liquid damage, or a device opened elsewhere after us. Something not right? Bring your job sheet and we’ll sort it out.",
+    a: "Up to 6 months on the part we replaced and the work we did. Your exact warranty period is printed on your job sheet. It doesn't cover new drops, water damage, or a phone someone else has opened after us. If something isn't right, bring your job sheet and we'll take a look.",
   },
   {
     q: "What parts do you use?",
-    a: "We tell you exactly which part we’re fitting and what it costs before we begin. Where there’s a choice of part grades, you choose — and the price on your estimate is the price you pay.",
+    a: "Before we start, we'll tell you which part we're fitting and how much it costs. If there's more than one option, you choose.",
   },
   {
     q: "My phone got wet. Can you save it?",
-    a: "Often, yes — and the sooner, the better. Switch it off, don’t charge it, and skip the rice. Water damage can be unpredictable: a phone may work after cleaning and develop new faults later, so these repairs are done at owner’s risk with limited warranty. We’ll be upfront about the odds.",
+    a: "Often, yes. Bring it in as soon as you can. Switch it off and don't try to charge it. (And skip the rice, it doesn't really help.) Water damage is unpredictable though. A phone can work fine after cleaning and still develop problems later, so these repairs are at your own risk and come with limited warranty. We'll be honest with you about the chances.",
   },
   {
     q: "My iPhone is still under Apple warranty. Should I come to you?",
-    a: "Check with Apple first. Speed Mobiles is an independent repair service, and a repair by any independent shop may affect your Apple warranty or AppleCare coverage. Out of warranty — or just want it fixed today? We’re here.",
+    a: "Check with Apple first. We're an independent repair shop, and a repair done outside Apple may affect your Apple warranty or AppleCare. If it's out of warranty, or you just need it fixed quickly, come see us.",
   },
   {
-    q: "I can’t collect it right away. Is that okay?",
-    a: "Of course — just let us know and we’ll keep it safe. Devices left more than 30 days after we tell you it’s ready attract a small storage fee, and after 90 days we may have to dispose of them. So please don’t forget us!",
+    q: "I can't collect it right away. Is that okay?",
+    a: "No problem, just let us know and we'll keep it safe. If a device stays with us more than 30 days after it's ready, there's a small storage charge. After 90 days we may have to dispose of it, so please don't forget about it!",
   },
   {
     q: "Can someone else collect my device?",
-    a: "Yes, if they bring your job sheet. Without it, we hand over only to the registered mobile number holder with valid ID — it’s how we keep your device safe.",
+    a: "Yes, if they bring your job sheet. Without it, we can only hand the device to the person whose mobile number is on the job sheet, and they'll need to show ID. It's just to keep your phone safe.",
   },
   {
     q: "How do I check on my repair?",
-    a: "Scan the QR code on your job sheet, or tap “Know your Service status” at the top of this page and enter your job sheet number with the last 4 digits of your mobile.",
+    a: "Scan the QR code on your job sheet. Or tap \"Know your Service status\" at the top of this page and enter your job sheet number and the last 4 digits of your mobile number.",
   },
 ];
 

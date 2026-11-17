@@ -6,8 +6,8 @@ const MENU = [
     icon: Smartphone,
     device: "iPhone",
     items: [
-      "Screen replacement — every model & type",
-      "Battery replacement — every model",
+      "Screen replacement, all models",
+      "Battery replacement, all models",
       "Water damage repair",
       "Charging port repair",
       "Camera & sensor repair",
@@ -96,8 +96,8 @@ export function ServiceMenu({ callHref }: { callHref?: string }) {
         <p className="flex items-center gap-3 text-[14px] text-ink-2">
           <Smartphone className="size-[18px] shrink-0 text-ink-2" strokeWidth={1.7} />
           <span>
-            <span className="font-semibold text-ink">Android phones too</span> — Samsung, OnePlus, Xiaomi, Vivo, Oppo, Realme and
-            more: screens, batteries, charging and board-level repairs.
+            <span className="font-semibold text-ink">We fix Android phones too.</span> Samsung, OnePlus, Xiaomi, Vivo, Oppo, Realme and
+            more. Screens, batteries, charging and board repairs.
           </span>
         </p>
         {callHref && (

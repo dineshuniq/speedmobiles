@@ -26,22 +26,22 @@ import { branchAddress, getPublicBranches, telHref } from "@/server/queries/bran
 
 /** The iPhone repairs we lead with — the issues customers walk in with most. */
 const IPHONE_REPAIRS = [
-  { icon: Smartphone, title: "Screen replacement", body: "Cracked glass, dead touch, lines or a black display — restored with true colour and full touch response." },
-  { icon: BatteryCharging, title: "Battery replacement", body: "Fast drain, sudden shutdowns or a “Service” warning — back to all-day battery life." },
-  { icon: Volume2, title: "Speaker & earpiece", body: "Can’t hear callers, muffled audio or a silent loudspeaker — clear sound on every call." },
-  { icon: ScanFace, title: "Face ID & TrueDepth", body: "Face ID unavailable or not setting up — careful diagnosis of the TrueDepth system." },
+  { icon: Smartphone, title: "Screen replacement", body: "Cracked glass, touch not working, lines on the screen or a black display. We bring back the colour and the touch." },
+  { icon: BatteryCharging, title: "Battery replacement", body: "Draining fast, shutting down suddenly or showing a “Service” warning? A new battery gets you through the day again." },
+  { icon: Volume2, title: "Speaker & earpiece", body: "Can’t hear the other person, muffled audio or a silent loudspeaker. Get clear calls back." },
+  { icon: ScanFace, title: "Face ID & TrueDepth", body: "Face ID not available or won’t set up. We check the TrueDepth parts carefully before touching anything." },
   { icon: Camera, title: "Camera repair", body: "Blurry, shaking or black rear and front cameras, and cracked camera lenses." },
-  { icon: PlugZap, title: "Charging port", body: "Loose cable, slow or no charging — cleaned, repaired or replaced." },
+  { icon: PlugZap, title: "Charging port", body: "Cable feels loose, charging is slow or doesn’t start at all. We clean it, repair it or replace it." },
   { icon: Layers, title: "Back glass", body: "Shattered rear glass replaced cleanly, so your iPhone looks and feels like new." },
   { icon: Droplets, title: "Water damage", body: "Ultrasonic cleaning and board-level recovery after spills, rain or a drop in water." },
-  { icon: Cpu, title: "Board-level repair", body: "No power, boot loops or no network — component-level repair others turn away." },
-  { icon: RefreshCw, title: "Software & iOS restore", body: "Stuck on the Apple logo, update failures or a slow iPhone — restored, data-first." },
+  { icon: Cpu, title: "Board-level repair", body: "No power, restarting on its own or no network. We repair the board itself, even when others say it can’t be done." },
+  { icon: RefreshCw, title: "Software & iOS restore", body: "Stuck on the Apple logo, an update that failed or just a slow iPhone. We try to save your data first." },
 ];
 
 const PROMISES = [
   { icon: ReceiptText, title: "Approve before we repair", body: "Every job starts with a clear estimate. If anything changes, we call you first." },
-  { icon: BadgeCheck, title: "Up to 6 months warranty", body: "Written on your job sheet — covering the part we fitted and the work we did." },
-  { icon: ShieldCheck, title: "Checked in, tested out", body: "Touch, Face ID, cameras, speaker, mic, charging and receiver — tested with you at drop-off and again before handover." },
+  { icon: BadgeCheck, title: "Up to 6 months warranty", body: "It’s written on your job sheet and covers the part we fitted and the work we did." },
+  { icon: ShieldCheck, title: "Checked in, tested out", body: "We test touch, Face ID, cameras, speaker, mic, charging and earpiece with you at drop-off, and again before you take it home." },
   { icon: LockKeyhole, title: "Your data stays yours", body: "Passcodes are stored encrypted, seen only by your technician, and erased within 5 days of delivery." },
 ];
 
@@ -71,8 +71,8 @@ export default async function HomePage() {
               <span className="text-speed">repaired right.</span>
             </h1>
             <p className="mt-6 max-w-xl text-[18px] leading-relaxed text-ink-2">
-              Screens, batteries, Face ID, cameras and board-level faults — diagnosed by specialists, repaired with care,
-              tested before it’s back in your hand, and backed by up to 6 months warranty.
+              Cracked screen, weak battery, Face ID or camera trouble, even board faults. Our iPhone specialists find the real
+              problem, fix it properly and test it before it’s back in your hand. Up to 6 months warranty on the repair.
             </p>
             <div className="mt-9 flex flex-wrap items-center gap-3">
               <ButtonLink href="#branches" size="lg">
@@ -109,7 +109,7 @@ export default async function HomePage() {
             <SectionHeading
               eyebrow="iPhone repair"
               title="Every iPhone fault, handled by specialists."
-              body="From the newest models to older iPhones still going strong — we repair what others replace."
+              body="New model or an older iPhone that’s still going strong, we’ll fix it. Often when others say to replace it."
             />
             <ButtonLink href="#branches" variant="secondary">Get an estimate</ButtonLink>
           </div>
@@ -149,7 +149,7 @@ export default async function HomePage() {
           <SectionHeading
             eyebrow="All services"
             title="Whatever happened, we’ve seen it before."
-            body="Dropped, drowned, drained or just slow — here’s everything we fix across your Apple devices, and Android too."
+            body="Dropped it, got it wet, battery gone or just slow? Here’s everything we fix on your Apple devices, and Android phones too."
           />
           <ServiceMenu callHref={tambaram?.phone ? telHref(tambaram.phone) : undefined} />
         </div>
@@ -177,7 +177,7 @@ export default async function HomePage() {
           <div>
             <SectionHeading eyebrow="FAQ" title="Good questions. Straight answers." />
             <p className="mt-5 max-w-sm text-[15px] leading-relaxed text-muted">
-              Still wondering about something? Call us — we’d rather answer a question than fix a misunderstanding.
+              Still have a question? Just give us a call. We’re happy to explain anything before you hand over your phone.
             </p>
             {tambaram?.phone && (
               <ButtonLink href={telHref(tambaram.phone)} variant="secondary" className="mt-6">

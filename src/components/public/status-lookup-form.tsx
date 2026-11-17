@@ -27,7 +27,7 @@ export function StatusLookupForm({ defaultNo = "", notice, compact }: { defaultN
             className="h-12 font-mono text-[15px] tracking-wide"
           />
         </Field>
-        <Field label="Mobile — last 4 digits" htmlFor="last4">
+        <Field label="Last 4 digits of your mobile" htmlFor="last4">
           <Input
             id="last4"
             name="last4"
