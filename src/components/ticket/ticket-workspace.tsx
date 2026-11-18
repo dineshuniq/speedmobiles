@@ -20,7 +20,6 @@ import { cn, fmtDate, fmtDateTime, fmtDay, formatINR, paiseToRupeesInput, timeAg
 import type { Actor, TicketCaps } from "@/server/access";
 import type { TechOption, TicketDetail } from "@/server/queries/tickets";
 import {
-  AddPartForm,
   AssignControl,
   BillingForm,
   CopyButton,
@@ -30,6 +29,7 @@ import {
   RemovePartButton,
   StageControl,
 } from "./controls";
+import { PartsPicker, type PickerItem } from "./parts-picker";
 
 export function TicketWorkspace({
   t,
@@ -39,6 +39,7 @@ export function TicketWorkspace({
   reveals,
   appUrl,
   backHref,
+  stock = [],
 }: {
   t: TicketDetail;
   caps: TicketCaps;
@@ -47,6 +48,7 @@ export function TicketWorkspace({
   reveals: { at: Date; by: string | null }[];
   appUrl: string;
   backHref: string;
+  stock?: PickerItem[];
 }) {
   const statusUrl = `${appUrl}/status/${jobSheetToSlug(t.jobSheetNo)}?k=${t.statusKey}`;
   const partsTotal = t.parts.reduce((a, p) => a + (p.unitPrice ?? 0) * p.quantity, 0);
@@ -253,9 +255,12 @@ export function TicketWorkspace({
                 <ul className="mb-4 divide-y divide-line">
                   {t.parts.map((p) => (
                     <li key={p.id} className="flex items-center justify-between gap-3 py-2 text-[14px]">
-                      <span className="min-w-0 truncate">
-                        {p.name}
-                        {p.quantity > 1 && <span className="text-muted"> × {p.quantity}</span>}
+                      <span className="min-w-0">
+                        <span className="block truncate">
+                          {p.name}
+                          {p.quantity > 1 && <span className="text-muted"> × {p.quantity}</span>}
+                        </span>
+                        {p.inventoryItemId && <span className="block text-[11px] font-medium text-ok">From stock</span>}
                       </span>
                       <span className="flex items-center gap-1">
                         <span className="tabular-nums text-muted">{p.unitPrice != null ? formatINR(p.unitPrice * p.quantity) : ""}</span>
@@ -265,7 +270,11 @@ export function TicketWorkspace({
                   ))}
                 </ul>
               )}
-              {caps.parts ? <AddPartForm ticketId={t.id} /> : !t.parts.length && <p className="text-[13px] text-muted">None recorded.</p>}
+              {caps.parts ? (
+                <PartsPicker ticketId={t.id} items={stock} device={`${t.deviceType === "Phone" ? t.brand : t.deviceType} ${t.model}`} />
+              ) : (
+                !t.parts.length && <p className="text-[13px] text-muted">None recorded.</p>
+              )}
             </div>
           </Card>
         </div>

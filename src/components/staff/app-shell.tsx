@@ -3,6 +3,7 @@ import { db } from "@/db";
 import { branches, ticketTags } from "@/db/schema";
 import { Logo } from "@/components/brand/logo";
 import type { Actor } from "@/server/access";
+import { lowStockCount } from "@/server/queries/inventory";
 import { NavLinks, type NavItem } from "./nav-links";
 import { UserMenu } from "./user-menu";
 
@@ -32,6 +33,7 @@ export async function AppShell({ actor, children }: { actor: Actor; children: Re
     if (actor.role === "admin") {
       items.push(
         { href: "/admin", label: "Admin", exact: true, divider: true },
+        { href: "/admin/inventory", label: "Inventory", badge: (await lowStockCount()) || undefined },
         { href: "/admin/branches", label: "Branches" },
         { href: "/admin/staff", label: "Staff" },
       );

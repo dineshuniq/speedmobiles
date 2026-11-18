@@ -304,10 +304,71 @@ export const ticketParts = pgTable(
     name: text("name").notNull(), //       "Earpiece speaker", "Battery (OEM)"
     quantity: integer("quantity").notNull().default(1),
     unitPrice: integer("unit_price"), //   paise, optional
+    /** Set when the part was taken from stock — removing the part returns it to stock. */
+    inventoryItemId: uuid("inventory_item_id").references(() => inventoryItems.id, { onDelete: "set null" }),
     addedById: text("added_by_id").references(() => users.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("ticket_parts_ticket_idx").on(t.ticketId)],
+);
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * Inventory — components (screens, batteries…) and devices (e.g. refurbished
+ * phones for sale), stocked per branch, with a full movement audit trail.
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+export const inventoryKind = pgEnum("inventory_kind", ["component", "device"]);
+export const inventoryMovementReason = pgEnum("inventory_movement_reason", [
+  "stock_in", //   received from supplier
+  "used", //       fitted on a job sheet
+  "returned", //   part removed from a job sheet → back on the shelf
+  "adjustment", // stock count correction, damage, loss
+]);
+
+export const inventoryItems = pgTable(
+  "inventory_items",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    branchId: uuid("branch_id").notNull().references(() => branches.id),
+    kind: inventoryKind("kind").notNull().default("component"),
+    name: text("name").notNull(), //                 "iPhone 13 display (OLED)"
+    category: text("category").notNull().default("Other"), // Screen, Battery, Camera…
+    brand: text("brand"), //                          Apple
+    /** Free text the picker matches against the job's device: "iPhone 13, iPhone 13 Pro". */
+    compatibleWith: text("compatible_with"),
+    grade: text("grade"), //                          Original / OEM / High copy
+    sku: text("sku"),
+    location: text("location"), //                    shelf / bin, "Drawer A3"
+    costPrice: integer("cost_price"), //             paise
+    sellPrice: integer("sell_price"), //             paise — default unit price on a job sheet
+    quantity: integer("quantity").notNull().default(0),
+    reorderLevel: integer("reorder_level").notNull().default(0),
+    notes: text("notes"),
+    isActive: boolean("is_active").notNull().default(true),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
+  },
+  (t) => [
+    check("inventory_quantity_nonnegative", sql`${t.quantity} >= 0`),
+    uniqueIndex("inventory_branch_sku_uq").on(t.branchId, t.sku).where(sql`${t.sku} is not null`),
+    index("inventory_branch_kind_idx").on(t.branchId, t.kind, t.isActive),
+  ],
+);
+
+export const inventoryMovements = pgTable(
+  "inventory_movements",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    itemId: uuid("item_id").notNull().references(() => inventoryItems.id, { onDelete: "cascade" }),
+    change: integer("change").notNull(), //          +5 received, −1 used
+    quantityAfter: integer("quantity_after").notNull(),
+    reason: inventoryMovementReason("reason").notNull(),
+    ticketId: uuid("ticket_id").references(() => tickets.id, { onDelete: "set null" }),
+    note: text("note"),
+    authorId: text("author_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("inventory_movements_item_idx").on(t.itemId, t.createdAt)],
 );
 
 /**
@@ -401,6 +462,18 @@ export const ticketsRelations = relations(tickets, ({ one, many }) => ({
 
 export const ticketPartsRelations = relations(ticketParts, ({ one }) => ({
   ticket: one(tickets, { fields: [ticketParts.ticketId], references: [tickets.id] }),
+  inventoryItem: one(inventoryItems, { fields: [ticketParts.inventoryItemId], references: [inventoryItems.id] }),
+}));
+
+export const inventoryItemsRelations = relations(inventoryItems, ({ one, many }) => ({
+  branch: one(branches, { fields: [inventoryItems.branchId], references: [branches.id] }),
+  movements: many(inventoryMovements),
+}));
+
+export const inventoryMovementsRelations = relations(inventoryMovements, ({ one }) => ({
+  item: one(inventoryItems, { fields: [inventoryMovements.itemId], references: [inventoryItems.id] }),
+  ticket: one(tickets, { fields: [inventoryMovements.ticketId], references: [tickets.id] }),
+  author: one(users, { fields: [inventoryMovements.authorId], references: [users.id] }),
 }));
 
 export const ticketEventsRelations = relations(ticketEvents, ({ one }) => ({

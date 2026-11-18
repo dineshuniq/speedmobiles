@@ -17,6 +17,7 @@ import {
 import { decryptSecret, encryptSecret } from "@/lib/secrets";
 import { formatINR, fromDateInput, rupeesToPaise } from "@/lib/utils";
 import { authorizeTicket, getActor } from "../access";
+import { returnPartToStock } from "../services/inventory";
 import { claimTicketCore, createTicketCore, parseChecklist, readIntake, upsertCustomer } from "../services/tickets";
 
 export type ActionState = { ok: boolean; message?: string; errors?: Record<string, string[] | undefined> } | null;
@@ -311,7 +312,13 @@ export async function addPart(ticketId: string, _prev: ActionState, form: FormDa
 export async function removePart(ticketId: string, partId: string): Promise<void> {
   const actor = await getActor();
   await authorizeTicket(actor, ticketId, "parts");
-  await db.delete(ticketParts).where(and(eq(ticketParts.id, partId), eq(ticketParts.ticketId, ticketId)));
+  await db.transaction(async (tx) => {
+    const [part] = await tx
+      .delete(ticketParts)
+      .where(and(eq(ticketParts.id, partId), eq(ticketParts.ticketId, ticketId)))
+      .returning({ inventoryItemId: ticketParts.inventoryItemId, quantity: ticketParts.quantity, ticketId: ticketParts.ticketId });
+    if (part) await returnPartToStock(tx, part, actor); // stocked parts go back on the shelf
+  });
   refresh();
 }
 
