@@ -32,6 +32,9 @@ import {
   type TicketView,
 } from "../queries/tickets";
 import { purgeExpiredCredentials } from "../purge";
+import * as inventoryActions from "../actions/inventory";
+import { getInventoryItem, inventoryForTicket, listInventory, lowStockCount } from "../queries/inventory";
+import { adjustStockCore, fitStockOnTicket, StockError } from "../services/inventory";
 import { claimTicketCore, createTicketCore } from "../services/tickets";
 
 /* ── plumbing ─────────────────────────────────────────────────────────── */
@@ -151,7 +154,8 @@ on("GET", "home", undefined, async ({ actor }) => {
     void purgeExpiredCredentials().catch(() => undefined);
     return json({ kind: "counter", ...(await getDeskDashboard(actor.branchId)) });
   }
-  return json({ kind: "pulse", ...(await getAdminPulse()) });
+  const [pulse, lowStock] = await Promise.all([getAdminPulse(), lowStockCount()]);
+  return json({ kind: "pulse", ...pulse, lowStock });
 });
 
 /** Scan or type anything printed on a job sheet: QR status URL, barcode, or "S1800002026/1767". */
@@ -215,6 +219,80 @@ on("POST", "tickets", STAFF_DESK, async ({ actor, body }) => {
   const r = await createTicketCore(actor, toForm({ intent: "save", ...(await body()) }));
   if (!r.ok) return json(r, 400);
   return json({ ok: true, id: r.id, jobSheetNo: r.jobSheetNo });
+});
+
+/* ── inventory ────────────────────────────────────────────────────────── */
+
+/** Parts picker for a job: stocked components in its branch, best device fit first. */
+on("GET", "tickets/:id/stock", undefined, async ({ actor, params }) => {
+  const t = await db.query.tickets.findFirst({
+    where: eq(tickets.id, params[0]),
+    columns: { id: true, branchId: true, assignedTechnicianId: true, closedAt: true, brand: true, deviceType: true, model: true },
+  });
+  if (!t) throw new HttpError(404, "Job sheet not found.");
+  if (!(await ticketCaps(actor, t)).parts) return json([]);
+  return json(await inventoryForTicket(t));
+});
+on("POST", "tickets/:id/stock", undefined, async ({ actor, params, body }) => {
+  const { itemId, quantity } = (await body()) as { itemId?: string; quantity?: number };
+  try {
+    const r = await fitStockOnTicket(actor, params[0], String(itemId ?? ""), Number(quantity ?? 1));
+    return json({ ok: true, message: `${r.name} added · ${r.left} left in stock.`, left: r.left });
+  } catch (e) {
+    if (e instanceof StockError) return json({ ok: false, message: e.message }, 409);
+    throw e;
+  }
+});
+
+on("GET", "admin/inventory", ADMIN, async ({ url }) => {
+  const sp = url.searchParams;
+  const kind = sp.get("kind");
+  return json(
+    await listInventory({
+      q: sp.get("q") ?? "",
+      branchId: sp.get("branch") && sp.get("branch") !== "all" ? sp.get("branch") : null,
+      kind: kind === "device" || kind === "component" ? kind : null,
+      low: sp.get("low") === "1",
+      includeInactive: sp.get("inactive") === "1",
+    }),
+  );
+});
+on("GET", "admin/inventory/:id", ADMIN, async ({ params }) => {
+  const item = await getInventoryItem(params[0]);
+  if (!item) throw new HttpError(404, "Item not found.");
+  return json(item);
+});
+on("POST", "admin/inventory", ADMIN, async ({ body }) => {
+  const r = await inventoryActions.saveInventoryItemCore(null, toForm(await body()));
+  return fromState(r, r?.id ? { id: r.id } : undefined);
+});
+/** Partial edit: unspecified fields keep their current values (prices in rupees). */
+on("PATCH", "admin/inventory/:id", ADMIN, async ({ params, body }) => {
+  const cur = await getInventoryItem(params[0]);
+  if (!cur) throw new HttpError(404, "Item not found.");
+  const p2r = (p: number | null) => (p == null ? "" : String(p / 100));
+  const merged = {
+    branchId: cur.branchId, kind: cur.kind, name: cur.name, category: cur.category, brand: cur.brand ?? "",
+    compatibleWith: cur.compatibleWith ?? "", grade: cur.grade ?? "", sku: cur.sku ?? "", location: cur.location ?? "",
+    costPrice: p2r(cur.costPrice), sellPrice: p2r(cur.sellPrice), reorderLevel: String(cur.reorderLevel), notes: cur.notes ?? "",
+    ...(await body()),
+  };
+  return fromState(await inventoryActions.saveInventoryItemCore(params[0], toForm(merged)));
+});
+on("POST", "admin/inventory/:id/adjust", ADMIN, async ({ actor, params, body }) => {
+  const b = (await body()) as { change?: number; reason?: string; note?: string };
+  const reason = b.reason === "adjustment" ? "adjustment" : "stock_in";
+  try {
+    const after = await adjustStockCore(actor, params[0], Number(b.change), reason, b.note?.trim() || null);
+    return json({ ok: true, message: `Now ${after} in stock.`, quantity: after });
+  } catch (e) {
+    if (e instanceof StockError) return json({ ok: false, message: e.message }, 400);
+    throw e;
+  }
+});
+on("POST", "admin/inventory/:id/active", ADMIN, async ({ params, body }) => {
+  const { active } = (await body()) as { active?: boolean };
+  return fromState(await inventoryActions.setInventoryActive(params[0], active !== false));
 });
 
 on("GET", "technicians", undefined, async () => json(await listTechnicians()));

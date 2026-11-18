@@ -18,9 +18,9 @@ export function useDebounced<T>(value: T, ms = 250) {
 }
 
 /** The big search pill: type a mobile, name, model or job number — or tap scan. */
-export function SearchBar({ value, onChange, autoFocus, placeholder }: { value: string; onChange: (v: string) => void; autoFocus?: boolean; placeholder?: string }) {
+export function SearchBar({ value, onChange, autoFocus, placeholder, scan = true }: { value: string; onChange: (v: string) => void; autoFocus?: boolean; placeholder?: string; scan?: boolean }) {
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", height: 58, borderRadius: R.pill, backgroundColor: C.surface, borderWidth: 1, borderColor: C.lineStrong, paddingLeft: 18, paddingRight: 6, gap: 10 }}>
+    <View style={{ flexDirection: "row", alignItems: "center", height: 58, borderRadius: R.pill, backgroundColor: C.surface, borderWidth: 1, borderColor: C.lineStrong, paddingLeft: 18, paddingRight: scan ? 6 : 14, gap: 10 }}>
       <Feather name="search" size={20} color={C.muted} />
       <TextInput
         value={value}
@@ -39,13 +39,13 @@ export function SearchBar({ value, onChange, autoFocus, placeholder }: { value: 
           <Feather name="x-circle" size={20} color={C.subtle} />
         </Pressable>
       ) : null}
-      <Pressable
+      {scan && <Pressable
         onPress={() => router.push("/scan")}
         accessibilityLabel="Scan a tag"
         style={({ pressed }) => ({ width: 46, height: 46, borderRadius: 23, backgroundColor: C.ink, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.8 : 1 })}
       >
         <Feather name="maximize" size={20} color="#FFF" />
-      </Pressable>
+      </Pressable>}
     </View>
   );
 }

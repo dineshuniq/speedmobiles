@@ -122,7 +122,7 @@ export type TicketDetail = {
   customer: { id: string; name: string; mobile: string; altMobile: string | null };
   branch: { id: string; name: string };
   assignedTechnician: { id: string; name: string } | null;
-  parts: { id: string; name: string; quantity: number; unitPrice: number | null }[];
+  parts: { id: string; name: string; quantity: number; unitPrice: number | null; inventoryItemId: string | null }[];
   events: { id: string; type: string; visibility: "internal" | "customer"; body: string | null; createdAt: string; author: { name: string } | null }[];
   tags: { id: string; kind: string; acknowledgedAt: string | null; taggedUser: { id: string; name: string } }[];
   credentials: { hasPassword: boolean; hasPattern: boolean; purged: boolean; lastViewed: { at: string; by: string | null } | null };
@@ -133,3 +133,40 @@ export type TicketDetail = {
 export type Tech = { id: string; name: string; branchId: string | null; branchName: string | null };
 
 export type Ok = { ok: true; message?: string };
+
+export type StockPick = {
+  id: string;
+  name: string;
+  category: string;
+  grade: string | null;
+  location: string | null;
+  compatibleWith: string | null;
+  sellPrice: number | null;
+  quantity: number;
+  fit: number;
+};
+
+export type InventoryRow = {
+  id: string;
+  kind: "component" | "device";
+  name: string;
+  category: string;
+  brand: string | null;
+  compatibleWith: string | null;
+  grade: string | null;
+  sku: string | null;
+  location: string | null;
+  costPrice: number | null;
+  sellPrice: number | null;
+  quantity: number;
+  reorderLevel: number;
+  isActive: boolean;
+  branchId: string;
+  branchName: string;
+};
+
+export type InventoryDetail = Omit<InventoryRow, "branchName"> & {
+  notes: string | null;
+  branch: { id: string; name: string };
+  movements: { id: string; change: number; quantityAfter: number; reason: "stock_in" | "used" | "returned" | "adjustment"; note: string | null; createdAt: string; author: string | null; jobSheetNo: string | null }[];
+};

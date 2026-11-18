@@ -4,6 +4,7 @@ import { Stack, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { ActivityIndicator, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, Switch, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { StockPicker } from "@/components/stock-picker";
 import { ChecklistGrid, Passcode, StageSheet } from "@/components/ticket-parts";
 import { useToast } from "@/components/toast";
 import { Badge, Button, Card, Chip, Empty, Input, KV, Label, Row, SectionTitle, StagePill } from "@/components/ui";
@@ -29,6 +30,7 @@ export default function TicketScreen() {
 
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ["ticket", id] });
+    qc.invalidateQueries({ queryKey: ["stock", id] }); // removing a stocked part restocks it
     qc.invalidateQueries({ queryKey: ["home"] });
   };
   const post = useMutation({
@@ -205,17 +207,22 @@ function BillingBlock({ t, onSave, onInvoice }: { t: TicketDetail; onSave: (b: o
 function PartsBlock({ t, onAdd, onRemove }: { t: TicketDetail; onAdd: (b: object) => void; onRemove: (id: string) => void }) {
   const [name, setName] = useState("");
   const [price, setPrice] = useState("");
+  const [freeText, setFreeText] = useState(false);
   if (!t.caps.parts && t.parts.length === 0) return null;
+  const total = t.parts.reduce((s, p) => s + (p.unitPrice ?? 0) * p.quantity, 0);
   return (
     <>
-      <SectionTitle title="Parts used" />
-      <Card style={{ gap: 10 }}>
+      <SectionTitle title="Parts used" right={total ? <Text style={T.small}>{inr(total)}</Text> : undefined} />
+      <Card style={{ gap: 12 }}>
         {t.parts.map((p) => (
           <Row key={p.id} style={{ justifyContent: "space-between" }}>
-            <Text style={[T.body, { flex: 1 }]}>
-              {p.name}
-              {p.quantity > 1 ? ` × ${p.quantity}` : ""}
-            </Text>
+            <View style={{ flex: 1 }}>
+              <Text style={T.body}>
+                {p.name}
+                {p.quantity > 1 ? ` × ${p.quantity}` : ""}
+              </Text>
+              {p.inventoryItemId && <Text style={{ fontSize: 12, fontWeight: "700", color: C.ok }}>From stock</Text>}
+            </View>
             <Text style={T.mono}>{p.unitPrice != null ? inr(p.unitPrice * p.quantity) : ""}</Text>
             {t.caps.parts && (
               <Pressable onPress={() => onRemove(p.id)} hitSlop={10} accessibilityLabel={`Remove ${p.name}`} style={{ paddingLeft: 8 }}>
@@ -224,7 +231,13 @@ function PartsBlock({ t, onAdd, onRemove }: { t: TicketDetail; onAdd: (b: object
             )}
           </Row>
         ))}
+        {t.caps.parts && <StockPicker ticketId={t.id} device={deviceTitle(t)} />}
         {t.caps.parts && (
+          <Pressable onPress={() => setFreeText((v) => !v)} hitSlop={8}>
+            <Text style={{ color: C.ink2, fontWeight: "600", fontSize: 14 }}>{freeText ? "Hide" : "Part not in stock? Add it by name"}</Text>
+          </Pressable>
+        )}
+        {t.caps.parts && freeText && (
           <Row gap={8}>
             <TextInput value={name} onChangeText={setName} placeholder="Part used" placeholderTextColor={C.subtle} style={partInput(2)} />
             <TextInput value={price} onChangeText={setPrice} placeholder="₹" keyboardType="decimal-pad" placeholderTextColor={C.subtle} style={partInput(1)} />
