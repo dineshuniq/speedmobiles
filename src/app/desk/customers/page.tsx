@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ChevronRight, Plus } from "lucide-react";
-import { SearchBox } from "@/components/desk/search-box";
 import { ButtonLink } from "@/components/ui/button";
 import { Card, EmptyState, PageHeader } from "@/components/ui/card";
+import { FilterToggle, LiveFilters, LiveSearch } from "@/components/ui/live-filters";
 import { Pill } from "@/components/ui/status";
 import { fmtDate, initials } from "@/lib/utils";
 import { getActor } from "@/server/access";
@@ -15,7 +15,8 @@ export default async function CustomersPage({ searchParams }: PageProps<"/desk/c
   await getActor("front_desk", "admin");
   const sp = await searchParams;
   const q = typeof sp.q === "string" ? sp.q : "";
-  const rows = await listCustomers(q, 200);
+  const openOnly = sp.open === "1";
+  const rows = await listCustomers(q, 200, { openOnly });
 
   return (
     <>
@@ -27,7 +28,10 @@ export default async function CustomersPage({ searchParams }: PageProps<"/desk/c
           </ButtonLink>
         }
       />
-      <SearchBox action="/desk/customers" defaultValue={q} placeholder="Search by name or mobile…" className="mb-6 max-w-xl" />
+      <LiveFilters className="mb-6">
+        <LiveSearch placeholder="Search by name or mobile…" className="max-w-xl" />
+        <FilterToggle param="open" label="With open jobs" />
+      </LiveFilters>
       <Card className="overflow-hidden">
         {rows.length ? (
           <ul className="divide-y divide-line/80">
@@ -52,7 +56,7 @@ export default async function CustomersPage({ searchParams }: PageProps<"/desk/c
             ))}
           </ul>
         ) : (
-          <EmptyState title={q ? `No customers match “${q}”` : "No customers yet"} description="Customers are added automatically when you create a job sheet." />
+          <EmptyState title={q ? `No customers match “${q}”` : openOnly ? "No customers with open jobs" : "No customers yet"} description="Customers are added automatically when you create a job sheet." />
         )}
       </Card>
     </>

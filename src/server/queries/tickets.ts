@@ -70,12 +70,26 @@ export async function listTickets(opts: {
   q?: string;
   branchId?: string | null;
   view?: TicketView;
+  /** A user id, or "none" for unassigned jobs. */
   technicianId?: string;
+  brand?: string;
+  /** Received between these IST dates (yyyy-mm-dd, inclusive). */
+  from?: string;
+  to?: string;
+  /** Only jobs where the customer still owes money. */
+  balanceDue?: boolean;
   limit?: number;
 }) {
   const where: (SQL | undefined)[] = [searchFilter(opts.q ?? "")];
   if (opts.branchId) where.push(eq(tickets.branchId, opts.branchId));
-  if (opts.technicianId) where.push(eq(tickets.assignedTechnicianId, opts.technicianId));
+  if (opts.technicianId === "none") where.push(isNull(tickets.assignedTechnicianId));
+  else if (opts.technicianId) where.push(eq(tickets.assignedTechnicianId, opts.technicianId));
+  if (opts.brand) where.push(sql`lower(${tickets.brand}) = ${opts.brand.toLowerCase()}`);
+  const ymd = /^\d{4}-\d{2}-\d{2}$/;
+  if (opts.from && ymd.test(opts.from)) where.push(gte(tickets.receivedAt, new Date(`${opts.from}T00:00:00+05:30`)));
+  if (opts.to && ymd.test(opts.to)) where.push(sql`${tickets.receivedAt} < (${opts.to}::date + 1)::timestamp at time zone 'Asia/Kolkata'`);
+  if (opts.balanceDue)
+    where.push(sql`coalesce(${tickets.finalAmount}, ${tickets.estimatedCost}, 0) > ${tickets.advancePaid}`, inArray(tickets.stage, OPEN_STAGES));
   switch (opts.view ?? "open") {
     case "open":
       where.push(inArray(tickets.stage, OPEN_STAGES));

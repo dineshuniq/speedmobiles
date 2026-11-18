@@ -17,7 +17,9 @@ import { formatJobSheetNo } from "@/lib/job-sheet";
 import { ticketCaps, type Actor } from "../access";
 import * as adminActions from "../actions/admin";
 import * as ticketActions from "../actions/tickets";
+import { resolvePeriod } from "@/lib/period";
 import { getAdminPulse, listStaff } from "../queries/admin";
+import { getFinance, listFinanceJobs, listToCollect } from "../queries/finance";
 import { listActiveBranches, listAllBranches } from "../queries/branches";
 import { getCustomer, listCustomers } from "../queries/customers";
 import { intakeOptions } from "../queries/intake";
@@ -173,14 +175,21 @@ on("GET", "lookup", undefined, async ({ actor, url }) => {
 });
 
 on("GET", "tickets", undefined, async ({ actor, url }) => {
-  const q = url.searchParams.get("q") ?? "";
-  const view = (url.searchParams.get("view") ?? "open") as TicketView;
+  const sp = url.searchParams;
+  const q = sp.get("q") ?? "";
+  const view = (sp.get("view") ?? "open") as TicketView;
+  const extra = {
+    brand: sp.get("brand") || undefined,
+    from: sp.get("from") || undefined,
+    to: sp.get("to") || undefined,
+    balanceDue: sp.get("due") === "1",
+  };
   if (actor.role === "technician") {
-    return json(await listTickets({ q, view, technicianId: actor.id, limit: 100 }));
+    return json(await listTickets({ q, view, ...extra, technicianId: actor.id, limit: 100 }));
   }
-  const branchParam = url.searchParams.get("branch");
+  const branchParam = sp.get("branch");
   const branchId = branchParam === "all" ? null : (branchParam ?? (actor.role === "front_desk" ? actor.branchId : null));
-  return json(await listTickets({ q, view, branchId, limit: 150 }));
+  return json(await listTickets({ q, view, branchId, ...extra, technicianId: sp.get("tech") || undefined, limit: 150 }));
 });
 
 on("GET", "tickets/:id", undefined, async ({ actor, params }) => json(await ticketPayload(actor, params[0])));
@@ -326,6 +335,14 @@ on("GET", "customers/:id", STAFF_DESK, async ({ params }) => {
 /* ── admin ────────────────────────────────────────────────────────────── */
 
 on("GET", "admin/pulse", ADMIN, async () => json(await getAdminPulse()));
+/** Finance: same numbers as /admin/finance on the web, plus the call list and recent deliveries. */
+on("GET", "admin/finance", ADMIN, async ({ url }) => {
+  const sp = url.searchParams;
+  const period = resolvePeriod(sp.get("period"), sp.get("from"), sp.get("to"));
+  const f = { period, branchId: sp.get("branch") || null, technicianId: sp.get("tech") || null, q: sp.get("q") ?? "" };
+  const [data, collect, jobs] = await Promise.all([getFinance(f), listToCollect(f), listFinanceJobs(f, 40)]);
+  return json({ ...data, collect, jobs });
+});
 on("GET", "admin/staff", ADMIN, async () => json(await listStaff()));
 on("POST", "admin/staff", ADMIN, async ({ body }) => {
   const r = await adminActions.createStaffCore(toForm(await body()));

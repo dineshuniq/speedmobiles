@@ -29,6 +29,13 @@
       "when": 1794974776139,
       "tag": "0003_inventory",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1794976931183,
+      "tag": "0004_part_unit_cost",
+      "breakpoints": true
     }
   ]
 }

@@ -4,6 +4,7 @@ import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, TextInput, View } from "react-native";
 import { api, type TicketRow } from "@/lib/api";
+import { isoDay } from "@/lib/format";
 import { C, R, S } from "@/lib/theme";
 import { TicketCard } from "./ticket-card";
 import { Chip, Empty } from "./ui";
@@ -58,15 +59,37 @@ const VIEWS = [
   { v: "all", label: "All" },
 ] as const;
 
-/** Full job search with view filters (Front Desk "Jobs" tab, Admin search). */
+const WHEN = [
+  { k: "any", label: "Any time", days: null },
+  { k: "today", label: "Today", days: 0 },
+  { k: "7d", label: "7 days", days: 6 },
+  { k: "30d", label: "30 days", days: 29 },
+] as const;
+
+/** Full job search with view + quick filters (Front Desk "Jobs" tab, Admin search). */
 export function JobSearch({ branch }: { branch?: string }) {
   const [q, setQ] = useState("");
   const [view, setView] = useState<(typeof VIEWS)[number]["v"]>("open");
+  const [when, setWhen] = useState<(typeof WHEN)[number]["k"]>("any");
+  const [due, setDue] = useState(false);
+  const [unassigned, setUnassigned] = useState(false);
+  const [apple, setApple] = useState(false);
   const dq = useDebounced(q.trim());
-  const res = useQuery({
-    queryKey: ["tickets", dq, view, branch],
-    queryFn: () => api<TicketRow[]>(`tickets?q=${encodeURIComponent(dq)}&view=${dq ? "all" : view}${branch ? `&branch=${branch}` : ""}`),
+  const days = WHEN.find((w) => w.k === when)?.days;
+  const qs = new URLSearchParams({
+    q: dq,
+    view: dq ? "all" : view,
+    ...(branch ? { branch } : {}),
+    ...(days != null ? { from: isoDay(-days) } : {}),
+    ...(due ? { due: "1" } : {}),
+    ...(unassigned ? { tech: "none" } : {}),
+    ...(apple ? { brand: "Apple" } : {}),
   });
+  const res = useQuery({
+    queryKey: ["tickets", qs.toString()],
+    queryFn: () => api<TicketRow[]>(`tickets?${qs}`),
+  });
+  const anyFilter = when !== "any" || due || unassigned || apple;
 
   return (
     <View style={{ gap: S.md }}>
@@ -78,12 +101,20 @@ export function JobSearch({ branch }: { branch?: string }) {
           ))}
         </ScrollView>
       )}
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+        {WHEN.map((w) => (
+          <Chip key={w.k} label={w.label} icon={w.k === "any" ? "calendar" : undefined} selected={when === w.k} onPress={() => setWhen(w.k)} />
+        ))}
+        <Chip label="Balance due" selected={due} onPress={() => setDue(!due)} />
+        <Chip label="Unassigned" selected={unassigned} onPress={() => setUnassigned(!unassigned)} />
+        <Chip label="Apple" selected={apple} onPress={() => setApple(!apple)} />
+      </ScrollView>
       {res.isLoading ? (
         <ActivityIndicator color={C.ink} style={{ marginTop: 24 }} />
       ) : res.data?.length ? (
         res.data.map((t) => <TicketCard key={t.id} t={t} meta={`${t.customerName} · ${t.branchName}${t.techName ? ` · ${t.techName}` : ""}`} />)
       ) : (
-        <Empty icon="search" title={dq ? `Nothing matches “${dq}”` : "No job sheets here"} body={dq ? "Try the mobile number or job sheet number." : undefined} />
+        <Empty icon="search" title={dq ? `Nothing matches “${dq}”` : anyFilter ? "Nothing matches these filters" : "No job sheets here"} body={dq ? "Try the mobile number or job sheet number." : undefined} />
       )}
     </View>
   );

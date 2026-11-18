@@ -36,7 +36,7 @@ export function Dock({ state, navigateToTab, items, action }: BottomTabBarProps 
         }}
         style={{ flex: 1, alignItems: "center", justifyContent: "center", height: 58 }}
       >
-        <View style={{ alignItems: "center", gap: 3, paddingHorizontal: 14, paddingVertical: 6, borderRadius: R.md, backgroundColor: on ? "#ECECE9" : "transparent" }}>
+        <View style={{ alignItems: "center", gap: 3, paddingHorizontal: items.length > 4 ? 8 : 14, paddingVertical: 6, borderRadius: R.md, backgroundColor: on ? "#ECECE9" : "transparent" }}>
           <View>
             <Feather name={it.icon} size={22} color={on ? C.ink : C.muted} />
             {!!it.badge && (

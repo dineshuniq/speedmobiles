@@ -32,7 +32,7 @@ export async function fitStockOnTicket(actor: Actor, ticketId: string, itemId: s
           sql`${inventoryItems.quantity} >= ${quantity}`,
         ),
       )
-      .returning({ name: inventoryItems.name, sellPrice: inventoryItems.sellPrice, quantity: inventoryItems.quantity });
+      .returning({ name: inventoryItems.name, sellPrice: inventoryItems.sellPrice, costPrice: inventoryItems.costPrice, quantity: inventoryItems.quantity });
 
     if (!item) {
       const exists = await tx.query.inventoryItems.findFirst({
@@ -45,7 +45,7 @@ export async function fitStockOnTicket(actor: Actor, ticketId: string, itemId: s
 
     const [part] = await tx
       .insert(ticketParts)
-      .values({ ticketId, name: item.name, quantity, unitPrice: item.sellPrice, inventoryItemId: itemId, addedById: actor.id })
+      .values({ ticketId, name: item.name, quantity, unitPrice: item.sellPrice, unitCost: item.costPrice, inventoryItemId: itemId, addedById: actor.id })
       .returning({ id: ticketParts.id });
     await tx.insert(inventoryMovements).values({
       itemId,

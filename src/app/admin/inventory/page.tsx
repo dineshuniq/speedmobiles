@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { AlertTriangle, ChevronRight, Plus } from "lucide-react";
-import { SearchBox } from "@/components/desk/search-box";
+import { ChevronRight, Plus } from "lucide-react";
 import { ButtonLink } from "@/components/ui/button";
 import { Card, EmptyState, PageHeader, Stat } from "@/components/ui/card";
+import { ClearFilters, FilterChips, FilterSelect, FilterToggle, LiveFilters, LiveSearch } from "@/components/ui/live-filters";
 import { Pill } from "@/components/ui/status";
 import { cn, formatINR } from "@/lib/utils";
 import { getActor } from "@/server/access";
@@ -30,14 +30,6 @@ export default async function InventoryPage({ searchParams }: PageProps<"/admin/
   const stockValue = all.reduce((a, r) => a + (r.costPrice ?? 0) * r.quantity, 0);
   const units = all.reduce((a, r) => a + r.quantity, 0);
 
-  const href = (p: Record<string, string | undefined>) => {
-    const u = new URLSearchParams();
-    const merged = { q: q || undefined, branch, kind: kind ?? undefined, low: low ? "1" : undefined, inactive: showInactive ? "1" : undefined, ...p };
-    for (const [k, v] of Object.entries(merged)) if (v) u.set(k, v);
-    return `/admin/inventory?${u}`;
-  };
-  const chip = (on: boolean) => cn("h-8 rounded-full px-3.5 text-[13px] leading-8 font-medium transition-colors", on ? "bg-ink text-white" : "text-muted hover:text-ink");
-
   return (
     <>
       <PageHeader
@@ -58,24 +50,24 @@ export default async function InventoryPage({ searchParams }: PageProps<"/admin/
         <Stat label="Stock value" value={formatINR(stockValue)} hint="At cost price" />
       </div>
 
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        <div className="flex flex-wrap gap-1 rounded-full bg-black/[0.04] p-1">
-          <Link href={href({ kind: undefined })} className={chip(!kind)}>All</Link>
-          <Link href={href({ kind: "component" })} className={chip(kind === "component")}>Components</Link>
-          <Link href={href({ kind: "device" })} className={chip(kind === "device")}>Devices</Link>
-        </div>
-        <Link href={href({ low: low ? undefined : "1" })} className={cn(chip(low), "inline-flex items-center gap-1.5 border border-line", low && "border-ink")}>
-          <AlertTriangle className="size-3.5" /> Low stock{lowCount ? ` (${lowCount})` : ""}
-        </Link>
-        <div className="ml-auto flex gap-1 text-[13px]">
-          {[{ id: "all", name: "All branches" }, ...branches].map((b) => (
-            <Link key={b.id} href={href({ branch: b.id })} className={chip(branch === b.id)}>
-              {b.name}
-            </Link>
-          ))}
-        </div>
-      </div>
-      <SearchBox action="/admin/inventory" defaultValue={q} placeholder="Search name, model, category or SKU…" className="mb-5" hidden={{ branch, kind: kind ?? undefined, low: low ? "1" : undefined }} />
+      <LiveFilters className="mb-3">
+        <LiveSearch placeholder="Search name, model, category or SKU…" />
+      </LiveFilters>
+      <LiveFilters className="mb-5">
+        <FilterChips
+          param="kind"
+          fallback="all"
+          options={[
+            { value: "all", label: "All" },
+            { value: "component", label: "Components" },
+            { value: "device", label: "Devices" },
+          ]}
+        />
+        <FilterSelect param="branch" label="Branch" allLabel="All branches" allValue="all" fallback="all" options={branches.map((b) => ({ value: b.id, label: b.name }))} />
+        <FilterToggle param="low" label={`Low stock${lowCount ? ` (${lowCount})` : ""}`} />
+        <FilterToggle param="inactive" label="Show inactive" />
+        <ClearFilters params={["q", "kind", "branch", "low", "inactive"]} />
+      </LiveFilters>
 
       <Card className="overflow-hidden">
         {rows.length ? (
@@ -118,11 +110,6 @@ export default async function InventoryPage({ searchParams }: PageProps<"/admin/
           />
         )}
       </Card>
-      {!showInactive && (
-        <p className="mt-4 text-center text-[12px] text-muted">
-          <Link href={href({ inactive: "1" })} className="hover:text-ink">Show inactive items</Link>
-        </p>
-      )}
     </>
   );
 }

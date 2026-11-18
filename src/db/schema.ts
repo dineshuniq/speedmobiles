@@ -304,6 +304,8 @@ export const ticketParts = pgTable(
     name: text("name").notNull(), //       "Earpiece speaker", "Battery (OEM)"
     quantity: integer("quantity").notNull().default(1),
     unitPrice: integer("unit_price"), //   paise, optional
+    /** Cost price at the moment it was fitted (paise) — keeps historical margins stable. */
+    unitCost: integer("unit_cost"),
     /** Set when the part was taken from stock — removing the part returns it to stock. */
     inventoryItemId: uuid("inventory_item_id").references(() => inventoryItems.id, { onDelete: "set null" }),
     addedById: text("added_by_id").references(() => users.id, { onDelete: "set null" }),

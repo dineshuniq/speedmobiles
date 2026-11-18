@@ -33,6 +33,7 @@ export async function AppShell({ actor, children }: { actor: Actor; children: Re
     if (actor.role === "admin") {
       items.push(
         { href: "/admin", label: "Admin", exact: true, divider: true },
+        { href: "/admin/finance", label: "Finance" },
         { href: "/admin/inventory", label: "Inventory", badge: (await lowStockCount()) || undefined },
         { href: "/admin/branches", label: "Branches" },
         { href: "/admin/staff", label: "Staff" },

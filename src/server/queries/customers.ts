@@ -4,7 +4,7 @@ import { db } from "@/db";
 import { customers, tickets } from "@/db/schema";
 import { normalizeMobile } from "@/lib/job-sheet";
 
-export async function listCustomers(q = "", limit = 100) {
+export async function listCustomers(q = "", limit = 100, opts: { openOnly?: boolean } = {}) {
   const s = q.trim();
   const digits = normalizeMobile(s);
   const like = `%${s.replace(/[%_]/g, "\\$&")}%`;
@@ -28,6 +28,7 @@ export async function listCustomers(q = "", limit = 100) {
       ),
     )
     .groupBy(customers.id)
+    .having(opts.openOnly ? sql`count(${tickets.id}) filter (where ${tickets.closedAt} is null) > 0` : undefined)
     .orderBy(sql`max(${tickets.receivedAt}) desc nulls last`, desc(customers.createdAt))
     .limit(limit);
 }
