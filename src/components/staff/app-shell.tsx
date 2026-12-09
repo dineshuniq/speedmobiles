@@ -10,59 +10,84 @@ import { listActiveBranches } from "@/server/queries/branches";
 import { lowStockCount } from "@/server/queries/inventory";
 import { getQaQueue } from "@/server/queries/manager";
 import { unreadCount } from "@/server/services/notifications";
-import { NavLinks, type NavItem } from "./nav-links";
+import { NavLinks, type NavLink, type NavModule } from "./nav-links";
 import { UserMenu } from "./user-menu";
 
-export async function AppShell({ actor, children }: { actor: Actor; children: React.ReactNode }) {
-  const [allBranches, unread] = await Promise.all([listActiveBranches(), unreadCount(actor.id)]);
-  const mine = actor.branchIds === null ? null : allBranches.filter((b) => actor.branchIds!.includes(b.id));
-  const branchLabel = mine === null ? "All branches" : mine.length > 1 ? `${mine.length} branches` : (mine[0]?.name ?? null);
-
-  let items: NavItem[] = [];
+/** Top navigation, grouped by module. Setup pages (branches, staff, devices, labels) live under Settings. */
+async function navFor(actor: Actor): Promise<{ modules: NavModule[]; settings: NavLink | null }> {
   if (actor.role === "technician") {
     const [{ n }] = await db
       .select({ n: count() })
       .from(ticketTags)
       .where(and(eq(ticketTags.taggedUserId, actor.id), isNull(ticketTags.acknowledgedAt)));
-    items = [
-      { href: "/tech", label: "My queue", exact: true },
-      { href: "/tech/tagged", label: "Tagged", badge: n || undefined },
-    ];
-  } else {
-    const qa = await getQaQueue(actor.branchIds);
-    const qaCount = actor.role === "front_desk" ? qa.filter((r) => r.createdById === actor.id).length : qa.length;
-    items = [
-      { href: "/desk", label: "Dashboard", exact: true },
-      { href: "/desk/tickets", label: "Job sheets" },
-      { href: "/desk/qa", label: "QA desk", badge: qaCount || undefined },
-      { href: "/desk/warranty", label: "Warranty" },
-      { href: "/desk/customers", label: "Customers" },
-    ];
-    if (actor.role === "manager" || actor.role === "admin") {
-      items.push(
-        { href: "/manage", label: "Team", exact: true, divider: true },
-        { href: "/manage/analytics", label: "Analytics" },
-        { href: "/manage/inventory", label: "Inventory", badge: (await lowStockCount(actor.branchIds)) || undefined },
-        { href: "/manage/labels", label: "Labels" },
-      );
-    }
-    if (actor.role === "admin") {
-      items.push(
-        { href: "/admin", label: "Admin", exact: true, divider: true },
-        { href: "/admin/finance", label: "Finance" },
-        { href: "/admin/branches", label: "Branches" },
-        { href: "/admin/staff", label: "Staff" },
-      );
-    }
+    return {
+      modules: [
+        { href: "/tech", label: "My queue", exact: true },
+        { href: "/tech/tagged", label: "Tagged", badge: n || undefined },
+      ],
+      settings: null,
+    };
   }
+
+  const supervisor = actor.role === "manager" || actor.role === "admin";
+  const [qa, low] = await Promise.all([getQaQueue(actor.branchIds), supervisor ? lowStockCount(actor.branchIds) : 0]);
+  const qaCount = actor.role === "front_desk" ? qa.filter((r) => r.createdById === actor.id).length : qa.length;
+  const modules: NavModule[] = [
+    { href: "/desk", label: "Dashboard", exact: true },
+    {
+      label: "Jobs",
+      items: [
+        { href: "/desk/tickets", label: "Job sheets", hint: "Every job, with search and filters" },
+        { href: "/desk/tickets/new", label: "New job sheet", hint: "Book a device in" },
+        { href: "/desk/qa", label: "QA desk", hint: "Repairs waiting for a quality check", badge: qaCount || undefined },
+        { href: "/desk/warranty", label: "Warranty", hint: "Look up a past repair" },
+      ],
+    },
+    { href: "/desk/customers", label: "Customers" },
+  ];
+  if (!supervisor) return { modules, settings: null };
+
+  modules.push(
+    {
+      label: "Stock",
+      items: [
+        { href: "/manage/inventory", label: "Inventory", hint: "Parts by device model", badge: low || undefined },
+        { href: "/manage/inventory/new", label: "Add stock", hint: "New item or batch" },
+        { href: "/manage/inventory/trace", label: "Trace a code", hint: "Where a unit came from and went" },
+        { href: "/manage/inventory/import", label: "Import Excel", hint: "Bulk add from a spreadsheet" },
+        { href: "/manage/inventory/audit", label: "Stock audit log" },
+      ],
+    },
+    {
+      label: "Reports",
+      items: [
+        { href: "/manage", label: "Team", exact: true, hint: "Who is working on what" },
+        { href: "/manage/analytics", label: "Analytics", hint: "Revenue, turnaround, ageing" },
+        ...(actor.role === "admin"
+          ? [
+              { href: "/admin/finance", label: "Finance", hint: "Payments, dues, export" },
+              { href: "/admin", label: "Business overview", exact: true, hint: "All branches at a glance" },
+            ]
+          : []),
+        { href: "/manage/log", label: "Activity log", hint: "Every action, newest first" },
+      ],
+    },
+  );
+  return { modules, settings: { href: "/settings", label: "Settings" } };
+}
+
+export async function AppShell({ actor, children }: { actor: Actor; children: React.ReactNode }) {
+  const [allBranches, unread, nav] = await Promise.all([listActiveBranches(), unreadCount(actor.id), navFor(actor)]);
+  const mine = actor.branchIds === null ? null : allBranches.filter((b) => actor.branchIds!.includes(b.id));
+  const branchLabel = mine === null ? "All branches" : mine.length > 1 ? `${mine.length} branches` : (mine[0]?.name ?? null);
 
   return (
     <div className="flex min-h-full flex-1 flex-col bg-canvas">
       <header className="no-print sticky top-0 z-30 border-b border-line/70 bg-surface/85 backdrop-blur-xl">
-        <div className="mx-auto flex h-16 max-w-[1240px] items-center gap-6 px-4 sm:px-6">
+        <div className="mx-auto flex h-16 max-w-[1240px] items-center gap-3 px-4 sm:px-6 lg:gap-6">
           <Logo height={26} href={ROLE_HOME[actor.role]} />
-          <NavLinks items={items} />
-          <div className="ml-auto flex items-center gap-2">
+          <NavLinks modules={nav.modules} settings={nav.settings} />
+          <div className="flex items-center gap-1">
             <Link
               href="/notifications"
               aria-label={unread ? `${unread} unread notifications` : "Notifications"}

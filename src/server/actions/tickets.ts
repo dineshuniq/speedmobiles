@@ -101,11 +101,12 @@ export async function updateIntake(ticketId: string, _prev: ActionState, form: F
       const customerId = await upsertCustomer(tx, d, actor);
       const creds =
         d.credentialsAction === "clear"
-          ? { devicePasswordEnc: null, securityPatternEnc: null }
+          ? { devicePasswordEnc: null, securityPatternEnc: null, deviceAccountEnc: null }
           : d.credentialsAction === "set"
             ? {
                 ...(d.devicePassword !== null && { devicePasswordEnc: encryptSecret(d.devicePassword) }),
                 ...(d.securityPattern !== null && { securityPatternEnc: encryptSecret(d.securityPattern) }),
+                ...(d.deviceAccount !== null && { deviceAccountEnc: encryptSecret(d.deviceAccount) }),
               }
             : {};
       await tx
@@ -419,7 +420,7 @@ export async function markRead(ids?: string[]): Promise<void> {
  * Sensitive: device password / pattern
  * ──────────────────────────────────────────────────────────────────────────── */
 
-export async function revealCredentials(ticketId: string): Promise<{ password: string | null; pattern: string | null; error?: string }> {
+export async function revealCredentials(ticketId: string): Promise<{ password: string | null; pattern: string | null; account?: string | null; error?: string }> {
   const actor = await getActor();
   try {
     await authorizeTicket(actor, ticketId, "revealCredentials");
@@ -428,9 +429,9 @@ export async function revealCredentials(ticketId: string): Promise<{ password: s
   }
   const t = await db.query.tickets.findFirst({
     where: eq(tickets.id, ticketId),
-    columns: { devicePasswordEnc: true, securityPatternEnc: true, credentialsPurgedAt: true },
+    columns: { devicePasswordEnc: true, securityPatternEnc: true, deviceAccountEnc: true, credentialsPurgedAt: true },
   });
   if (!t || t.credentialsPurgedAt) return { password: null, pattern: null, error: "Passcode was erased after delivery." };
   await db.insert(ticketEvents).values({ ticketId, type: "credential_viewed", body: "Viewed device password / pattern", authorId: actor.id });
-  return { password: decryptSecret(t.devicePasswordEnc), pattern: decryptSecret(t.securityPatternEnc) };
+  return { password: decryptSecret(t.devicePasswordEnc), pattern: decryptSecret(t.securityPatternEnc), account: decryptSecret(t.deviceAccountEnc) };
 }

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { IssueList } from "@/components/desk/issue-blocks";
 import {
   ArrowRightLeft,
   AtSign,
@@ -127,13 +128,13 @@ export function TicketWorkspace({
             <div className="px-6 pb-6">
               <div className="rounded-2xl bg-canvas px-5 py-4">
                 <p className="text-[12px] font-medium uppercase tracking-[0.08em] text-muted">Problem reported by the customer</p>
-                <p className="mt-1.5 text-[15px] leading-relaxed">{t.problemReported}</p>
+                <div className="mt-1.5 text-[15px] leading-relaxed"><IssueList text={t.problemReported} /></div>
               </div>
               <DL
                 className="mt-5"
                 items={[
                   ["Serial / IMEI", t.serialNumber ? <span className="font-mono">{t.serialNumber}</span> : "Nil"],
-                  ["Condition", t.condition],
+                  ["Condition", t.condition ? <IssueList text={t.condition} /> : null],
                   ["Expected by", t.expectedDeliveryAt ? fmtDateTime(t.expectedDeliveryAt) : null],
                   ["Created by", t.createdBy ? `${t.createdBy.name} (${ROLE_LABEL[t.createdBy.role as keyof typeof ROLE_LABEL] ?? t.createdBy.role})` : null],
                   ["QA passed", t.qaCompletedAt ? `${t.qaCompletedBy?.name ?? "—"} · ${fmtDateTime(t.qaCompletedAt)}` : null],
@@ -295,6 +296,7 @@ export function TicketWorkspace({
                   ticketId={t.id}
                   hasPassword={!!t.devicePasswordEnc}
                   hasPattern={!!t.securityPatternEnc}
+                  hasAccount={!!t.deviceAccountEnc}
                   purged={!!t.credentialsPurgedAt}
                 />
                 {reveals.length > 0 && (

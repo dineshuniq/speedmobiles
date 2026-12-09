@@ -107,7 +107,7 @@ export function LabelToolbar({
           {spec.widthMm} × {spec.heightMm} mm · gap {spec.gapMm} mm · {spec.dpi} dpi
           {labelsPerSet > 1 ? ` · content runs over ${labelsPerSet} labels` : ""}
         </span>
-        {canConfigure && <Link href="/manage/labels" className="ml-auto inline-flex items-center gap-1 text-ink-2 hover:text-ink">
+        {canConfigure && <Link href="/settings/labels" className="ml-auto inline-flex items-center gap-1 text-ink-2 hover:text-ink">
           <Settings2 className="size-3.5" /> Label settings
         </Link>}
       </div>

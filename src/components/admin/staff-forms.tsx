@@ -3,7 +3,7 @@
 import { RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { ActionForm, SubmitButton, useFieldErrors } from "@/components/ui/action-form";
-import { Field, Input, Select } from "@/components/ui/form";
+import { Field, Input } from "@/components/ui/form";
 import { cn } from "@/lib/utils";
 import type { ActionState } from "@/server/actions/tickets";
 
@@ -37,7 +37,14 @@ function Fields({ v, branches, withPassword }: { v: Values; branches: Branch[]; 
   const e = useFieldErrors();
   const [role, setRole] = useState(v.role ?? "technician");
   const [primary, setPrimary] = useState(v.branchId ?? v.branchIds?.[0] ?? branches[0]?.id ?? "");
-  const [extra, setExtra] = useState<string[]>((v.branchIds ?? []).filter((id) => id !== (v.branchId ?? v.branchIds?.[0])));
+  const [picked, setPicked] = useState<string[]>(() => [...new Set([primary, ...(v.branchIds ?? [])].filter(Boolean))]);
+  const toggle = (id: string) =>
+    setPicked((xs) => {
+      const next = xs.includes(id) ? xs.filter((x) => x !== id) : [...xs, id];
+      // The home branch must stay ticked; if it was unticked, the next ticked branch becomes home.
+      if (!next.includes(primary)) setPrimary(next[0] ?? "");
+      return next;
+    });
   return (
     <>
       <Field label="Role" error={e.role}>
@@ -67,13 +74,6 @@ function Fields({ v, branches, withPassword }: { v: Values; branches: Branch[]; 
         <Field label="Full name" htmlFor="name" error={e.name}>
           <Input id="name" name="name" defaultValue={v.name} required />
         </Field>
-        <Field label="Home branch" htmlFor="branchId" error={e.branchId}>
-          <Select id="branchId" name="branchId" value={primary} onChange={(ev) => { setPrimary(ev.target.value); setExtra((x) => x.filter((id) => id !== ev.target.value)); }}>
-            {branches.map((b) => (
-              <option key={b.id} value={b.id}>{b.name}</option>
-            ))}
-          </Select>
-        </Field>
         <Field label="Email (sign-in)" htmlFor="email" error={e.email}>
           <Input id="email" name="email" type="email" defaultValue={v.email} autoComplete="off" required />
         </Field>
@@ -81,23 +81,54 @@ function Fields({ v, branches, withPassword }: { v: Values; branches: Branch[]; 
           <Input id="phone" name="phone" inputMode="tel" defaultValue={v.phone ?? ""} className="font-mono" />
         </Field>
       </div>
-      {branches.length > 1 && (
-        <Field label="Also works at" hint={role === "manager" ? "A manager supervises every branch ticked here." : "They can see and work on jobs at these branches too."}>
-          <div className="flex flex-wrap gap-1.5">
-            {branches
-              .filter((b) => b.id !== primary)
-              .map((b) => {
-                const on = extra.includes(b.id);
-                return (
-                  <label key={b.id} className={cn("inline-flex h-8 cursor-pointer items-center gap-2 rounded-full border px-3 text-[13px]", on ? "border-ink bg-ink text-white" : "border-line text-ink-2 hover:border-ink/40")}>
-                    <input type="checkbox" name="branchIds" value={b.id} checked={on} onChange={() => setExtra((x) => (on ? x.filter((id) => id !== b.id) : [...x, b.id]))} className="sr-only" />
+      <Field
+        label="Branches"
+        error={e.branchIds ?? e.branchId}
+        hint={role === "manager" ? "A manager supervises every branch ticked here." : "They can see and work on jobs at every branch ticked here."}
+      >
+        <input type="hidden" name="branchId" value={primary} />
+        <div className="overflow-hidden rounded-2xl border border-line">
+          {branches.length > 1 && (
+            <label className="flex cursor-pointer items-center gap-3 border-b border-line bg-canvas/60 px-4 py-2.5 text-[13px] font-medium text-ink-2">
+              <input
+                type="checkbox"
+                checked={picked.length === branches.length}
+                ref={(el) => {
+                  if (el) el.indeterminate = picked.length > 0 && picked.length < branches.length;
+                }}
+                onChange={() => {
+                  const all = picked.length === branches.length;
+                  setPicked(all ? [primary].filter(Boolean) : branches.map((b) => b.id));
+                }}
+                className="size-4 accent-[var(--color-ink)]"
+              />
+              All branches ({picked.length} of {branches.length} ticked)
+            </label>
+          )}
+          <ul className="divide-y divide-line">
+            {branches.map((b) => {
+              const on = picked.includes(b.id);
+              const home = b.id === primary;
+              return (
+                <li key={b.id} className="flex items-center gap-3 px-4 py-2.5">
+                  <label className="flex flex-1 cursor-pointer items-center gap-3 text-[14px]">
+                    <input type="checkbox" name="branchIds" value={b.id} checked={on} onChange={() => toggle(b.id)} className="size-4 accent-[var(--color-ink)]" />
                     {b.name}
                   </label>
-                );
-              })}
-          </div>
-        </Field>
-      )}
+                  {on &&
+                    (home ? (
+                      <span className="rounded-full bg-ink px-2.5 py-0.5 text-[11px] font-semibold text-white">Home branch</span>
+                    ) : (
+                      <button type="button" onClick={() => setPrimary(b.id)} className="text-[12px] text-muted hover:text-ink">
+                        Make home
+                      </button>
+                    ))}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      </Field>
       {withPassword && <PasswordField />}
     </>
   );

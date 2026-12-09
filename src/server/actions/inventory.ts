@@ -5,11 +5,12 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/db";
-import { inventoryAuditLogs, inventoryItems, inventoryMovements, stockUnits, ticketParts } from "@/db/schema";
+import { deviceModels, inventoryAuditLogs, inventoryItems, inventoryMovements, stockUnits, ticketParts } from "@/db/schema";
+import { deviceLabel } from "@/lib/devices";
 import { STOCK_ROLES } from "@/lib/permissions";
 import { rupeesToPaise } from "@/lib/utils";
 import { getActor } from "../access";
-import { deviceLabel, findOrCreateDeviceModel } from "../services/devices";
+import { findOrCreateDeviceModel } from "../services/devices";
 import { canManageStock, fitStockOnTicket, importInventoryCore, stockInCore, stockInTx, StockError, writeOffCore, type ImportResult } from "../services/inventory";
 import type { ActionState } from "./tickets";
 
@@ -198,13 +199,26 @@ export async function importInventory(rows: Record<string, unknown>[], branchId:
   return r;
 }
 
-/** Inline "Create new device" from intake or inventory. */
-export async function createDevice(input: { brand: string; deviceType: string; model: string }): Promise<{ ok: true; device: { id: string; brand: string; deviceType: string; model: string; label: string } } | { ok: false; message: string }> {
-  const actor = await getActor("front_desk", "manager", "admin");
-  try {
-    const d = await findOrCreateDeviceModel(db, actor, input);
-    return { ok: true, device: { id: d.id, brand: d.brand, deviceType: d.deviceType, model: d.model, label: deviceLabel(d) } };
-  } catch (e) {
-    return { ok: false, message: e instanceof Error ? e.message : "Couldn’t add the device." };
-  }
+
+/** Put an existing part under a device model (device-first inventory). Audited. */
+export async function linkItemToDevice(itemId: string, deviceModelId: string): Promise<{ ok: boolean; message: string }> {
+  const actor = await getActor(...STOCK_ROLES);
+  if (!/^[0-9a-f-]{36}$/i.test(itemId) || !/^[0-9a-f-]{36}$/i.test(deviceModelId)) return { ok: false, message: "Item not found." };
+  const item = await db.query.inventoryItems.findFirst({ where: eq(inventoryItems.id, itemId), columns: { id: true, branchId: true, name: true } });
+  if (!item || !canManageStock(actor, item.branchId)) return { ok: false, message: "Item not found." };
+  const device = await db.query.deviceModels.findFirst({ where: eq(deviceModels.id, deviceModelId) });
+  if (!device) return { ok: false, message: "Device not found." };
+  await db.transaction(async (tx) => {
+    await tx.update(inventoryItems).set({ deviceModelId }).where(eq(inventoryItems.id, itemId));
+    await tx.insert(inventoryAuditLogs).values({
+      action: "item_updated",
+      itemId,
+      branchId: item.branchId,
+      summary: `${item.name} filed under ${deviceLabel(device)}`,
+      details: { deviceModelId },
+      authorId: actor.id,
+    });
+  });
+  refresh();
+  return { ok: true, message: `Filed under ${deviceLabel(device)}.` };
 }

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { inlineIssues } from "@/lib/issues";
 import Link from "next/link";
 import { TicketList } from "@/components/desk/ticket-list";
 import { ClaimButton } from "@/components/tech/tech-buttons";
@@ -56,7 +57,7 @@ export default async function TechQueuePage() {
                       {t.brand} {t.deviceType} {t.model}
                     </p>
                     <p className="truncate text-[12px] text-muted">
-                      <span className="font-mono">{t.jobSheetNo}</span> · {timeAgo(t.receivedAt)} · {t.problemReported}
+                      <span className="font-mono">{t.jobSheetNo}</span> · {timeAgo(t.receivedAt)} · {inlineIssues(t.problemReported)}
                     </p>
                   </Link>
                   <div className="flex shrink-0 items-center gap-2">

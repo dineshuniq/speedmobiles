@@ -1,6 +1,6 @@
 "use server";
 
-import { and, count, eq, like, max, ne } from "drizzle-orm";
+import { and, count, eq, inArray, like, max, ne } from "drizzle-orm";
 import { revalidatePath, updateTag } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -102,7 +102,7 @@ export async function saveBranch(id: string | null, _prev: ActionState, form: Fo
   await db.insert(branches).values(d);
   updateTag("branches");
   revalidatePath("/", "layout");
-  redirect("/admin/branches");
+  redirect("/settings/branches");
 }
 
 export async function deleteBranch(id: string): Promise<ActionState> {
@@ -115,7 +115,7 @@ export async function deleteBranch(id: string): Promise<ActionState> {
   await db.delete(branches).where(eq(branches.id, id));
   updateTag("branches");
   revalidatePath("/", "layout");
-  redirect("/admin/branches");
+  redirect("/settings/branches");
 }
 
 /* ────────────────────────────────────────────────────────────────────────────
@@ -141,10 +141,15 @@ function readStaff(f: FormData) {
   return staffSchema.safeParse({ ...Object.fromEntries(["name", "email", "phone", "role"].map((k) => [k, str(f, k)])), branchIds });
 }
 
-/** Replace a user's branch assignments (primary stays on users.branch_id). */
-async function setUserBranches(userId: string, branchIds: string[]) {
+/**
+ * Profile + branch assignments in ONE transaction: either the person ends up with
+ * exactly the ticked branches (home branch first, on users.branch_id) or nothing changes.
+ */
+async function saveStaffAccess(userId: string, branchIds: string[], fields: Partial<typeof users.$inferInsert> = {}) {
   await db.transaction(async (tx) => {
-    await tx.update(users).set({ branchId: branchIds[0] }).where(eq(users.id, userId));
+    const known = await tx.select({ id: branches.id }).from(branches).where(inArray(branches.id, branchIds));
+    if (known.length !== branchIds.length) throw new Error("A ticked branch no longer exists.");
+    await tx.update(users).set({ ...fields, branchId: branchIds[0] }).where(eq(users.id, userId));
     await tx.delete(userBranches).where(eq(userBranches.userId, userId));
     await tx.insert(userBranches).values(branchIds.map((branchId) => ({ userId, branchId })));
   });
@@ -178,7 +183,14 @@ export async function createStaffCore(form: FormData): Promise<ActionState & { i
       data: { phone: p.data.phone, branchId: p.data.branchIds[0] },
     },
   });
-  await setUserBranches(user.id, p.data.branchIds);
+  try {
+    await saveStaffAccess(user.id, p.data.branchIds);
+  } catch (e) {
+    // Don't leave a login without branches behind.
+    await auth.api.removeUser({ headers: await headers(), body: { userId: user.id } }).catch(() => undefined);
+    return { ok: false, message: e instanceof Error ? e.message : "Couldn't save the branches." };
+  }
+  revalidatePath("/settings", "layout");
   revalidatePath("/admin", "layout");
   return { ok: true, message: "Account created.", id: user.id };
 }
@@ -186,7 +198,7 @@ export async function createStaffCore(form: FormData): Promise<ActionState & { i
 export async function createStaff(_prev: ActionState, form: FormData): Promise<ActionState> {
   const r = await createStaffCore(form);
   if (!r?.ok || !r.id) return r;
-  redirect(`/admin/staff/${r.id}?created=1`);
+  redirect(`/settings/staff/${r.id}?created=1`);
 }
 
 export async function updateStaff(id: string, _prev: ActionState, form: FormData): Promise<ActionState> {
@@ -197,10 +209,14 @@ export async function updateStaff(id: string, _prev: ActionState, form: FormData
   if (!p.success) return invalid(p.error);
   if (await emailTaken(p.data.email, id)) return { ok: false, message: "That email is already in use.", errors: { email: ["Already in use."] } };
   const { branchIds, ...fields } = p.data;
-  await db.update(users).set(fields).where(eq(users.id, id));
-  await setUserBranches(id, branchIds);
+  try {
+    await saveStaffAccess(id, branchIds, fields);
+  } catch (e) {
+    return { ok: false, message: e instanceof Error ? e.message : "Couldn't save. Nothing was changed." };
+  }
   // Role or branch changes take effect on the next request; sign them out so no stale scope lingers.
   await auth.api.revokeUserSessions({ headers: await headers(), body: { userId: id } }).catch(() => undefined);
+  revalidatePath("/settings", "layout");
   revalidatePath("/admin", "layout");
   return { ok: true, message: "Saved." };
 }
@@ -220,6 +236,7 @@ export async function setStaffActive(id: string, active: boolean): Promise<Actio
   const h = await headers();
   if (active) await auth.api.unbanUser({ headers: h, body: { userId: id } });
   else await auth.api.banUser({ headers: h, body: { userId: id, banReason: "Deactivated by administrator" } }); // also revokes sessions
+  revalidatePath("/settings", "layout");
   revalidatePath("/admin", "layout");
   return { ok: true, message: active ? "Account reactivated." : "Account deactivated and signed out." };
 }
@@ -230,6 +247,7 @@ export async function deleteStaff(id: string): Promise<ActionState> {
   const [{ n }] = await db.select({ n: count() }).from(tickets).where(eq(tickets.assignedTechnicianId, id));
   if (n) return { ok: false, message: `Assigned to ${n} job sheet(s). Deactivate instead, or reassign those jobs first.` };
   await auth.api.removeUser({ headers: await headers(), body: { userId: id } });
+  revalidatePath("/settings", "layout");
   revalidatePath("/admin", "layout");
-  redirect("/admin/staff");
+  redirect("/settings/staff");
 }

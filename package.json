@@ -15,7 +15,8 @@
     "db:studio": "drizzle-kit studio",
     "db:seed": "tsx scripts/seed.ts",
     "db:seed:demo": "tsx scripts/seed-demo.ts",
-    "db:seed:inventory": "tsx scripts/seed-inventory.ts"
+    "db:seed:inventory": "tsx scripts/seed-inventory.ts",
+    "org:create": "tsx scripts/create-organization.ts"
   },
   "dependencies": {
     "better-auth": "^1.7.25",

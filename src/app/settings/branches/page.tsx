@@ -26,10 +26,10 @@ export default async function BranchesPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Admin"
+        eyebrow="Settings"
         title="Branches"
         actions={
-          <ButtonLink href="/admin/branches/new">
+          <ButtonLink href="/settings/branches/new">
             <Plus className="size-4" /> New branch
           </ButtonLink>
         }
@@ -39,7 +39,7 @@ export default async function BranchesPage() {
           <ul className="divide-y divide-line/80">
             {list.map((b) => (
               <li key={b.id}>
-                <Link href={`/admin/branches/${b.id}`} className="group flex flex-wrap items-center gap-x-6 gap-y-2 px-6 py-5 hover:bg-canvas/70">
+                <Link href={`/settings/branches/${b.id}`} className="group flex flex-wrap items-center gap-x-6 gap-y-2 px-6 py-5 hover:bg-canvas/70">
                   <div className="min-w-0 flex-1">
                     <p className="flex items-center gap-2 text-[15px] font-semibold">
                       {b.name}
@@ -61,7 +61,7 @@ export default async function BranchesPage() {
             ))}
           </ul>
         ) : (
-          <EmptyState title="No branches yet" action={<ButtonLink href="/admin/branches/new">Create the first branch</ButtonLink>} />
+          <EmptyState title="No branches yet" action={<ButtonLink href="/settings/branches/new">Create the first branch</ButtonLink>} />
         )}
       </Card>
     </>

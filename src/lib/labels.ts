@@ -46,7 +46,24 @@ export type LabelSpec = {
   /** auto: one label, more only when content overflows (and 2 for laptops); fixed: always `copies`. */
   multiLabel: "auto" | "fixed";
   copies: number;
+  /** Sheet geometry: labels side by side (Left/Right) and stacked (Top/Bottom) on one physical sheet. */
+  labelsAcross: number;
+  labelsDown: number;
+  /** Space between labels on a sheet. gapMm is the gap between sheets on the roll. */
+  colGapMm: number;
+  rowGapMm: number;
 };
+
+/** Widest sheet a TSC TTP-450 class printer takes (print width 104 mm, media up to ~118 mm). */
+export const MAX_SHEET_WIDTH_MM = 118;
+
+export const SHEET_LAYOUTS = [
+  { key: "1x1", label: "One label", across: 1, down: 1 },
+  { key: "2x1", label: "2 side by side", across: 2, down: 1 },
+  { key: "3x1", label: "3 side by side", across: 3, down: 1 },
+  { key: "1x2", label: "2 stacked", across: 1, down: 2 },
+  { key: "2x2", label: "2 × 2", across: 2, down: 2 },
+] as const;
 
 export const DEFAULT_LABEL: LabelSpec = {
   name: "Standard 50 × 25",
@@ -57,6 +74,10 @@ export const DEFAULT_LABEL: LabelSpec = {
   fields: ["jobId", "barcode", "client", "device", "expected"],
   multiLabel: "auto",
   copies: 1,
+  labelsAcross: 1,
+  labelsDown: 1,
+  colGapMm: 2,
+  rowGapMm: 2,
 };
 
 /** Laptops (device + charger) get two labels when the template is in auto mode. */
@@ -73,7 +94,10 @@ export type LabelBarcode = { kind: "barcode"; x: number; y: number; w: number; h
 export type LabelElement = LabelText | LabelBarcode;
 export type LabelPage = { index: number; of: number; elements: LabelElement[] };
 
-const MARGIN = 1.5; // mm, every edge
+/** Edge margin scales with the label: 1.5 mm on a 50 × 25, less on tiny labels, never under 0.8 mm. */
+const marginFor = (spec: Pick<LabelSpec, "widthMm" | "heightMm">) => Math.min(2, Math.max(0.8, Math.min(spec.widthMm, spec.heightMm) * 0.06));
+/** Largest font scales with label height so short labels don't get one giant line. */
+const maxFontFor = (spec: Pick<LabelSpec, "heightMm">) => Math.min(MAX_FONT, Math.max(MIN_FONT, spec.heightMm * 0.28));
 /** Line height factor (shared with the HTML renderer). */
 export const LABEL_LINE = 1.18;
 const LINE = LABEL_LINE;
@@ -139,12 +163,12 @@ function rowsHeight(rows: Row[], w: number, f: number) {
   return h;
 }
 
-/** Largest base font (0.1 mm steps) at which `rows` fit in `w × h`, or null. */
-function fitFont(rows: Row[], w: number, h: number): number | null {
-  if (!rows.length) return MAX_FONT;
+/** Largest base font (0.1 mm steps, up to `max`) at which `rows` fit in `w × h`, or null. */
+function fitFont(rows: Row[], w: number, h: number, max = MAX_FONT): number | null {
+  if (!rows.length) return max;
   let lo = MIN_FONT;
   if (rowsHeight(rows, w, lo) > h) return null;
-  let hi = MAX_FONT;
+  let hi = max;
   while (hi - lo > 0.05) {
     const mid = (lo + hi) / 2;
     if (rowsHeight(rows, w, mid) <= h) lo = mid;
@@ -154,7 +178,7 @@ function fitFont(rows: Row[], w: number, h: number): number | null {
 }
 
 function barcodeHeight(spec: LabelSpec) {
-  return Math.min(14, Math.max(5, (spec.heightMm - 2 * MARGIN) * 0.3));
+  return Math.min(14, Math.max(4, (spec.heightMm - 2 * marginFor(spec)) * 0.3));
 }
 
 function placeRows(rows: Row[], x: number, y: number, w: number, f: number): LabelText[] {
@@ -180,6 +204,8 @@ export function labelCopies(spec: LabelSpec, deviceType?: string | null) {
  * Label 1 carries the barcode; continuation labels repeat the Job ID heading.
  */
 export function layoutLabels(spec: LabelSpec, data: LabelData): LabelPage[] {
+  const MARGIN = marginFor(spec);
+  const maxFont = maxFontFor(spec);
   const w = spec.widthMm - 2 * MARGIN;
   const inner = spec.heightMm - 2 * MARGIN;
   const wantBarcode = spec.fields.includes("barcode") && !!data.jobId;
@@ -197,10 +223,10 @@ export function layoutLabels(spec: LabelSpec, data: LabelData): LabelPage[] {
     // take as many rows as still fit at the minimum size
     let take = queue.length;
     const withHead = (n: number) => (head ? [head, ...queue.slice(0, n)] : queue.slice(0, n));
-    while (take > 0 && fitFont(withHead(take), w, avail) === null) take--;
+    while (take > 0 && fitFont(withHead(take), w, avail, maxFont) === null) take--;
     if (take === 0 && queue.length && !first) take = 1; // never loop forever: force one row (it is wrapped to 3 lines max)
     const rows = withHead(take);
-    const f = fitFont(rows, w, avail) ?? MIN_FONT;
+    const f = fitFont(rows, w, avail, maxFont) ?? MIN_FONT;
     const els: LabelElement[] = [];
     if (first && wantBarcode) els.push({ kind: "barcode", x: MARGIN, y: MARGIN, w, h: bh, value: data.jobId! });
     // centre the text block vertically in what is left
@@ -213,6 +239,42 @@ export function layoutLabels(spec: LabelSpec, data: LabelData): LabelPage[] {
     if (pages.length >= 6) break; // hard stop: a label set never runs past six
   }
   return pages.map((elements, i) => ({ index: i + 1, of: pages.length, elements }));
+}
+
+// ---------------------------------------------------------------------------
+// Sheets: several labels per physical sheet (side by side and/or stacked)
+// ---------------------------------------------------------------------------
+
+/** One physical sheet: the label grid plus the gaps between labels. */
+export function sheetSize(spec: LabelSpec) {
+  return {
+    widthMm: spec.labelsAcross * spec.widthMm + (spec.labelsAcross - 1) * spec.colGapMm,
+    heightMm: spec.labelsDown * spec.heightMm + (spec.labelsDown - 1) * spec.rowGapMm,
+  };
+}
+
+export type SheetSlot = { x: number; y: number; page: LabelPage; copy: number };
+export type LabelSheet = { widthMm: number; heightMm: number; slots: SheetSlot[] };
+
+/**
+ * Put every label (all pages × copies) onto sheets, left→right then top→bottom.
+ * Positions come straight from the template's sheet dimensions, so nothing drifts;
+ * unused slots on the last sheet stay blank.
+ */
+export function packSheets(spec: LabelSpec, pages: LabelPage[], copies: number): LabelSheet[] {
+  const { widthMm, heightMm } = sheetSize(spec);
+  const per = spec.labelsAcross * spec.labelsDown;
+  const all: { page: LabelPage; copy: number }[] = [];
+  for (let c = 1; c <= copies; c++) for (const page of pages) all.push({ page, copy: c });
+  const sheets: LabelSheet[] = [];
+  all.forEach((l, i) => {
+    const n = i % per;
+    if (n === 0) sheets.push({ widthMm, heightMm, slots: [] });
+    const col = n % spec.labelsAcross;
+    const row = Math.floor(n / spec.labelsAcross);
+    sheets[sheets.length - 1].slots.push({ ...l, x: col * (spec.widthMm + spec.colGapMm), y: row * (spec.heightMm + spec.rowGapMm) });
+  });
+  return sheets;
 }
 
 // ---------------------------------------------------------------------------
@@ -230,9 +292,11 @@ const tsplStr = (s: string) =>
  */
 export function toTspl(spec: LabelSpec, data: LabelData, copies = 1): string {
   const pages = layoutLabels(spec, data);
+  const sheets = packSheets(spec, pages, Math.min(6, Math.max(1, copies)));
+  const sheet = sheetSize(spec);
   const d = (mm: number) => dots(mm, spec.dpi);
   const out = [
-    `SIZE ${spec.widthMm} mm, ${spec.heightMm} mm`,
+    `SIZE ${sheet.widthMm} mm, ${sheet.heightMm} mm`,
     `GAP ${spec.gapMm} mm, 0 mm`,
     "DIRECTION 1,0",
     "REFERENCE 0,0",
@@ -240,25 +304,33 @@ export function toTspl(spec: LabelSpec, data: LabelData, copies = 1): string {
     "SET TEAR ON",
     "CODEPAGE 1252",
   ];
-  for (const p of pages) {
+  for (const sh of sheets) {
     out.push("CLS");
-    for (const el of p.elements) {
-      if (el.kind === "barcode") {
-        const modules = 11 * el.value.length + 35; // code128 B, quiet zones excluded
-        const narrow = Math.max(1, Math.floor(d(el.w) / modules));
-        const x = d(el.x) + Math.max(0, Math.floor((d(el.w) - modules * narrow) / 2));
-        out.push(`BARCODE ${x},${d(el.y)},"128",${d(el.h)},0,0,${narrow},${narrow},"${tsplStr(el.value)}"`);
-      } else {
-        // Font "0" is the scalable font; its size arguments are in points.
-        const pt = Math.max(5, Math.round((el.fontMm * 72) / 25.4));
-        el.lines.forEach((line, i) => {
-          const y = d(el.y + i * el.fontMm * LINE);
-          out.push(`TEXT ${d(el.x)},${y},"0",0,${pt},${pt},"${tsplStr(line)}"`);
-          if (el.bold) out.push(`TEXT ${d(el.x) + 1},${y},"0",0,${pt},${pt},"${tsplStr(line)}"`); // faux bold
-        });
+    for (const slot of sh.slots) {
+      for (const el of slot.page.elements) {
+        const x0 = el.x + slot.x;
+        const y0 = el.y + slot.y;
+        if (el.kind === "barcode") {
+          const modules = 11 * el.value.length + 35; // code128 B, quiet zones excluded
+          const narrow = Math.max(1, Math.floor(d(el.w) / modules));
+          const x = d(x0) + Math.max(0, Math.floor((d(el.w) - modules * narrow) / 2));
+          out.push(`BARCODE ${x},${d(y0)},"128",${d(el.h)},0,0,${narrow},${narrow},"${tsplStr(el.value)}"`);
+        } else {
+          // Font "0" is the scalable font; its size arguments are in points.
+          const pt = Math.max(5, Math.round((el.fontMm * 72) / 25.4));
+          el.lines.forEach((line, i) => {
+            const y = d(y0 + i * el.fontMm * LINE);
+            out.push(`TEXT ${d(x0)},${y},"0",0,${pt},${pt},"${tsplStr(line)}"`);
+            if (el.bold) out.push(`TEXT ${d(x0) + 1},${y},"0",0,${pt},${pt},"${tsplStr(line)}"`); // faux bold
+          });
+        }
+      }
+      if (slot.page.of > 1) {
+        const pt = 5;
+        out.push(`TEXT ${d(slot.x + spec.widthMm - 5)},${d(slot.y + spec.heightMm - 2.4)},"0",0,${pt},${pt},"${slot.page.index}/${slot.page.of}"`);
       }
     }
-    out.push(`PRINT 1,${Math.min(6, Math.max(1, copies))}`);
+    out.push("PRINT 1,1");
   }
   return out.join("\r\n") + "\r\n";
 }
@@ -279,5 +351,19 @@ export function cleanSpec(s: Partial<LabelSpec>): LabelSpec {
     fields: fields.length ? fields : DEFAULT_LABEL.fields,
     multiLabel: s.multiLabel === "fixed" ? "fixed" : "auto",
     copies: Math.round(n(s.copies, 1, 6, 1)),
+    ...fitGrid({
+      widthMm: n(s.widthMm, 10, 120, DEFAULT_LABEL.widthMm),
+      labelsAcross: Math.round(n(s.labelsAcross, 1, 4, 1)),
+      labelsDown: Math.round(n(s.labelsDown, 1, 6, 1)),
+      colGapMm: n(s.colGapMm, 0, 10, DEFAULT_LABEL.colGapMm),
+      rowGapMm: n(s.rowGapMm, 0, 10, DEFAULT_LABEL.rowGapMm),
+    }),
   };
+}
+
+/** Fewer labels across when the row would be wider than the printer takes. */
+function fitGrid(g: { widthMm: number; labelsAcross: number; labelsDown: number; colGapMm: number; rowGapMm: number }) {
+  let across = g.labelsAcross;
+  while (across > 1 && across * g.widthMm + (across - 1) * g.colGapMm > MAX_SHEET_WIDTH_MM) across--;
+  return { labelsAcross: across, labelsDown: g.labelsDown, colGapMm: g.colGapMm, rowGapMm: g.rowGapMm };
 }

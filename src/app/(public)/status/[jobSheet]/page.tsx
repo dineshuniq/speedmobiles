@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { inlineIssues } from "@/lib/issues";
 import { getSessionCookie } from "better-auth/cookies";
 import { AlertCircle, Check, Phone, ShieldCheck } from "lucide-react";
 import { headers } from "next/headers";
@@ -131,7 +132,7 @@ export default async function StatusPage({ params, searchParams }: PageProps<"/s
         <InfoCard title="Your job">
           <Row k="Job sheet no." v={<span className="font-mono">{t.jobSheetNo}</span>} />
           <Row k="Device" v={`${t.brand} ${t.deviceType} ${t.model}`} />
-          <Row k="Problem reported" v={t.problemReported} />
+          <Row k="Problem reported" v={inlineIssues(t.problemReported)} />
           <Row k="Received" v={fmtDateTime(t.receivedAt)} />
           <Row k="Service type" v={SERVICE_TYPE_LABEL[t.serviceType]} />
           {pub !== "delivered" && t.expectedDeliveryAt && <Row k="Expected by" v={fmtDay(t.expectedDeliveryAt)} />}

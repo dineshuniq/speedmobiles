@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { IssueList } from "@/components/desk/issue-blocks";
+import { inlineIssues } from "@/lib/issues";
 import { toSVG } from "bwip-js/node";
 import { notFound } from "next/navigation";
 import { after } from "next/server";
@@ -93,13 +95,14 @@ export default async function PrintPage({ params, searchParams }: PageProps<"/pr
               ["Serial number", t.serialNumber ?? "Nil"],
               ["Password", password ? "Recorded — see device tag" : "Not provided"],
               ["Security pattern", pattern ? "Recorded — see device tag" : "—"],
+              ["Device account", t.deviceAccountEnc ? "Recorded (kept private)" : "—"],
               ["Product configuration", t.productConfiguration ?? "—"],
-              ["Condition of the product", t.condition ?? "—"],
+              ["Condition of the product", inlineIssues(t.condition) || "—"],
             ]}
           />
           <div className="mt-2 rounded-md border border-line-strong px-3 py-2">
             <p className="text-[9px] font-semibold uppercase tracking-[0.1em] text-muted">Problem reported by the customer</p>
-            <p className="mt-0.5 text-[11.5px] font-medium">{t.problemReported}</p>
+            <IssueList text={t.problemReported} className="mt-0.5 text-[11.5px] font-medium" />
           </div>
         </Section>
 

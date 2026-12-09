@@ -37,6 +37,10 @@ export async function saveLabelTemplateCore(actor: Actor, id: string | null, for
     fields,
     multiLabel: s(form, "multiLabel") === "fixed" ? "fixed" : "auto",
     copies: Number(s(form, "copies") || 1),
+    labelsAcross: Number(s(form, "labelsAcross") || 1),
+    labelsDown: Number(s(form, "labelsDown") || 1),
+    colGapMm: Number(s(form, "colGapMm") || 2),
+    rowGapMm: Number(s(form, "rowGapMm") || 2),
   });
   const isDefault = form.get("isDefault") === "on" || form.get("isDefault") === "true";
 

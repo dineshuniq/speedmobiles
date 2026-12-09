@@ -36,11 +36,11 @@ export default async function StaffPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Admin"
+        eyebrow="Settings"
         title="Staff"
         description="Managers, Front Desk and Technician accounts. Staff can work at several branches; they sign in with their email and password."
         actions={
-          <ButtonLink href="/admin/staff/new">
+          <ButtonLink href="/settings/staff/new">
             <Plus className="size-4" /> New staff account
           </ButtonLink>
         }
@@ -71,7 +71,7 @@ export default async function StaffPage() {
                       {u.role === "admin" ? (
                         <div className="flex items-center gap-4 px-6 py-3.5">{inner}<span className="w-4" /></div>
                       ) : (
-                        <Link href={`/admin/staff/${u.id}`} className="group flex items-center gap-4 px-6 py-3.5 hover:bg-canvas/70">
+                        <Link href={`/settings/staff/${u.id}`} className="group flex items-center gap-4 px-6 py-3.5 hover:bg-canvas/70">
                           {inner}
                           <ChevronRight className="size-4 text-subtle transition-transform group-hover:translate-x-0.5" />
                         </Link>

@@ -3,7 +3,8 @@ import { Plus } from "lucide-react";
 import { TicketList } from "@/components/desk/ticket-list";
 import { ButtonLink } from "@/components/ui/button";
 import { Card, PageHeader } from "@/components/ui/card";
-import { ClearFilters, FilterChips, FilterDateRange, FilterSelect, FilterToggle, LiveFilters, LiveSearch } from "@/components/ui/live-filters";
+import { ClearFilters, FilterBranches, FilterChips, FilterDateRange, FilterSelect, FilterToggle, LiveFilters, LiveSearch } from "@/components/ui/live-filters";
+import { branchScope, chosenBranches } from "@/lib/branch-filter";
 import { BRAND_SUGGESTIONS } from "@/lib/job-sheet";
 import { getActor, inScope } from "@/server/access";
 import { DESK_ROLES } from "@/lib/permissions";
@@ -27,20 +28,18 @@ export default async function TicketsPage({ searchParams }: PageProps<"/desk/tic
   const sp = await searchParams;
   const q = str(sp.q) ?? "";
   const view = (VIEWS.find((x) => x.v === sp.view)?.v ?? "open") as TicketView;
-  // Everyone sees only their own branches; "all" means all of *their* branches.
-  const branchDefault = "all";
-  const branchParam = str(sp.branch) ?? branchDefault;
-  const branchId = branchParam === "all" || !inScope(actor, branchParam) ? null : branchParam;
   const tech = str(sp.tech);
   const brand = str(sp.brand);
   const from = str(sp.from);
   const to = str(sp.to);
   const due = sp.due === "1";
 
-  const [branches, techs, rows] = await Promise.all([
-    listActiveBranches().then((all) => all.filter((b) => inScope(actor, b.id))),
+  // Everyone sees only their own branches; no choice means all of *their* branches.
+  const branches = (await listActiveBranches()).filter((b) => inScope(actor, b.id));
+  const chosen = chosenBranches(sp.branch, branches);
+  const [techs, rows] = await Promise.all([
     listTechnicians(actor.branchIds),
-    listTickets({ q, view, branchId, branchIds: actor.branchIds, technicianId: tech, brand, from, to, balanceDue: due, limit: 200 }),
+    listTickets({ q, view, branchId: null, branchIds: branchScope(chosen, actor.branchIds), technicianId: tech, brand, from, to, balanceDue: due, limit: 200 }),
   ]);
   const filtered = !!(q || tech || brand || from || to || due);
 
@@ -59,16 +58,7 @@ export default async function TicketsPage({ searchParams }: PageProps<"/desk/tic
       </LiveFilters>
       <LiveFilters className="mb-6">
         <FilterChips param="view" fallback="open" options={VIEWS.map((x) => ({ value: x.v, label: x.label }))} />
-        {branches.length > 1 && (
-          <FilterSelect
-            param="branch"
-            label="Branch"
-            allLabel="All branches"
-            allValue="all"
-            fallback={branchDefault}
-            options={branches.map((b) => ({ value: b.id, label: b.name }))}
-          />
-        )}
+        <FilterBranches branches={branches} />
         <FilterSelect
           param="tech"
           label="Specialist"
@@ -84,7 +74,7 @@ export default async function TicketsPage({ searchParams }: PageProps<"/desk/tic
         <TicketList
           rows={rows}
           hrefBase="/desk/tickets"
-          showBranch={!branchId}
+          showBranch={branches.length > 1}
           empty={{ title: q ? `No job sheets match “${q}”` : filtered ? "Nothing matches these filters" : "No job sheets here yet" }}
         />
       </Card>

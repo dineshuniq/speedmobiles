@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { inlineIssues } from "@/lib/issues";
 import { ChevronRight } from "lucide-react";
 import { EmptyState } from "@/components/ui/card";
 import { StagePill } from "@/components/ui/status";
@@ -52,7 +53,7 @@ export function TicketList({
               <p className="truncate text-[14px]">
                 {t.brand} {t.deviceType} {t.model}
               </p>
-              <p className="truncate text-[12px] text-muted">{t.problemReported}</p>
+              <p className="truncate text-[12px] text-muted">{inlineIssues(t.problemReported)}</p>
             </div>
             <div className="hidden text-right text-[12px] text-muted lg:block">
               {showTech && (t.techName ?? <span className="text-subtle">Unassigned</span>)}

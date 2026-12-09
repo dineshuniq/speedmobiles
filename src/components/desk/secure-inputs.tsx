@@ -5,28 +5,63 @@ import { useState } from "react";
 import { Input } from "@/components/ui/form";
 import { cn } from "@/lib/utils";
 
-/** Masked passcode input with show/hide toggle. */
-export function SecretInput({ name, id, defaultValue, placeholder }: { name: string; id?: string; defaultValue?: string; placeholder?: string }) {
+/**
+ * Attributes that keep browsers and password managers (Chrome, Safari, 1Password,
+ * LastPass, Bitwarden, Dashlane) from filling or saving these fields: they hold
+ * the customer's credentials, never the staff member's.
+ */
+export const NO_AUTOFILL = {
+  autoComplete: "off",
+  autoCorrect: "off",
+  autoCapitalize: "off",
+  spellCheck: false,
+  "data-1p-ignore": true,
+  "data-lpignore": "true",
+  "data-bwignore": "true",
+  "data-form-type": "other",
+} as const;
+
+/**
+ * Masked input for the device passcode or account email, with show/hide.
+ * Deliberately not type="password" (that is what triggers save-password prompts and
+ * autofill); masking is done with CSS instead. Read-only until focused, so nothing
+ * can be auto-filled on page load.
+ */
+export function SecretInput({
+  name,
+  id,
+  defaultValue,
+  placeholder,
+  kind = "passcode",
+}: {
+  name: string;
+  id?: string;
+  defaultValue?: string;
+  placeholder?: string;
+  kind?: "passcode" | "email";
+}) {
   const [show, setShow] = useState(false);
+  const [armed, setArmed] = useState(false);
   return (
     <div className="relative">
       <Input
         id={id}
         name={name}
-        type={show ? "text" : "password"}
+        type="text"
+        inputMode={kind === "email" ? "email" : "text"}
         defaultValue={defaultValue}
         placeholder={placeholder}
-        autoComplete="off"
-        data-1p-ignore
-        data-lpignore="true"
-        spellCheck={false}
-        className="pr-11 font-mono tracking-[0.15em]"
+        readOnly={!armed}
+        onFocus={() => setArmed(true)}
+        {...NO_AUTOFILL}
+        style={show ? undefined : ({ WebkitTextSecurity: "disc" } as React.CSSProperties)}
+        className={cn("pr-11 font-mono", kind === "passcode" && "tracking-[0.15em]")}
       />
       <button
         type="button"
         onClick={() => setShow((s) => !s)}
         className="absolute inset-y-0 right-0 grid w-11 place-items-center text-muted hover:text-ink"
-        aria-label={show ? "Hide password" : "Show password"}
+        aria-label={show ? "Hide" : "Show"}
       >
         {show ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
       </button>

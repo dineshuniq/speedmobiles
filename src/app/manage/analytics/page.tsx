@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import { RevenueChart } from "@/components/admin/revenue-chart";
 import { AgeingChart, BarList, VolumeChart } from "@/components/manage/analytics-charts";
 import { Card, CardHeader, PageHeader, Stat } from "@/components/ui/card";
-import { ClearFilters, FilterChips, FilterDateRange, FilterSelect, LiveFilters } from "@/components/ui/live-filters";
+import { ClearFilters, FilterBranches, FilterChips, FilterDateRange, LiveFilters } from "@/components/ui/live-filters";
+import { branchScope, chosenBranches } from "@/lib/branch-filter";
 import { PAYMENT_MODE_LABEL, STAGE_LABEL } from "@/lib/job-sheet";
 import { PERIODS, resolvePeriod } from "@/lib/period";
 import { formatINR } from "@/lib/utils";
@@ -19,9 +20,7 @@ export default async function AnalyticsPage({ searchParams }: PageProps<"/manage
   const sp = await searchParams;
   const period = resolvePeriod(str(sp.period), str(sp.from), str(sp.to));
   const branches = (await listActiveBranches()).filter((b) => inScope(actor, b.id));
-  const branch = str(sp.branch);
-  const branchId = branch && branches.some((b) => b.id === branch) ? branch : null;
-  const a = await getAnalytics(actor.branchIds, period, branchId);
+  const a = await getAnalytics(branchScope(chosenBranches(sp.branch, branches), actor.branchIds), period, null);
   const t = a.totals;
   const paid = a.byMode.reduce((s, m) => s + m.total, 0);
 
@@ -32,7 +31,7 @@ export default async function AnalyticsPage({ searchParams }: PageProps<"/manage
       <LiveFilters className="mb-6">
         <FilterChips param="period" fallback="month" options={PERIODS.filter((p) => p.key !== "custom").map((p) => ({ value: p.key, label: p.label }))} />
         <FilterDateRange extra={{ period: "custom" }} />
-        {branches.length > 1 && <FilterSelect param="branch" label="Branch" allLabel="All my branches" options={branches.map((b) => ({ value: b.id, label: b.name }))} />}
+        <FilterBranches branches={branches} />
         <ClearFilters params={["period", "from", "to", "branch"]} />
       </LiveFilters>
 

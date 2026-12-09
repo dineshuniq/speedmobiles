@@ -31,6 +31,7 @@ export function ActionForm({
   resetOnSuccess,
   hideMessage,
   confirm,
+  autoComplete,
 }: {
   action: (prev: ActionState, form: FormData) => Promise<ActionState>;
   children: React.ReactNode;
@@ -38,6 +39,8 @@ export function ActionForm({
   resetOnSuccess?: boolean;
   hideMessage?: boolean;
   confirm?: string;
+  /** "off" on forms holding customer data (intake), so the browser never offers the staff member's own. */
+  autoComplete?: "off" | "on";
 }) {
   const ref = useRef<HTMLFormElement>(null);
   const [state, run, pending] = useActionState(async (prev: ActionState, fd: FormData) => {
@@ -54,6 +57,7 @@ export function ActionForm({
       <form
         ref={ref}
         className={className}
+        autoComplete={autoComplete}
         onSubmit={(e) => {
           e.preventDefault();
           if (confirm && !window.confirm(confirm)) return;

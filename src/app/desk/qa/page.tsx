@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { inlineIssues } from "@/lib/issues";
 import Link from "next/link";
 import { ClipboardCheck, RotateCcw } from "lucide-react";
 import { Card, CardHeader, EmptyState, PageHeader } from "@/components/ui/card";
@@ -60,7 +61,7 @@ function QaList({ rows }: { rows: Awaited<ReturnType<typeof getQaQueue>> }) {
                 )}
               </p>
               <p className="mt-0.5 truncate text-[13px] text-muted">
-                {r.customerName} · {r.problemReported}
+                {r.customerName} · {inlineIssues(r.problemReported)}
               </p>
             </div>
             <div className="text-right text-[12px] text-muted">

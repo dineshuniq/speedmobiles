@@ -269,3 +269,37 @@ export async function listInventoryAudit(scope: string[] | null, limit = 200) {
     .orderBy(desc(inventoryAuditLogs.createdAt))
     .limit(limit);
 }
+
+export type DeviceStockGroup = {
+  deviceModelId: string | null;
+  label: string;
+  brand: string;
+  count: number;
+  units: number;
+  low: number;
+  categories: { category: string; items: InventoryRow[] }[];
+};
+
+/** Device model → component category → items: the device-first inventory view. Unlinked parts come last. */
+export function groupByDevice(rows: InventoryRow[]): DeviceStockGroup[] {
+  const byDevice = new Map<string, InventoryRow[]>();
+  for (const r of rows) {
+    const key = r.deviceModelId ?? "_none";
+    byDevice.set(key, [...(byDevice.get(key) ?? []), r]);
+  }
+  const groups = [...byDevice.entries()].map(([key, items]) => {
+    const cats = new Map<string, InventoryRow[]>();
+    for (const r of items) cats.set(r.category, [...(cats.get(r.category) ?? []), r]);
+    const first = items[0];
+    return {
+      deviceModelId: key === "_none" ? null : key,
+      label: key === "_none" ? "Not linked to a device model" : (first.deviceLabel ?? "Device"),
+      brand: key === "_none" ? "" : (first.deviceBrand ?? ""),
+      count: items.length,
+      units: items.reduce((a, r) => a + r.quantity, 0),
+      low: items.filter((r) => r.quantity <= r.reorderLevel).length,
+      categories: [...cats.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([category, items]) => ({ category, items })),
+    };
+  });
+  return groups.sort((a, b) => (a.deviceModelId ? 0 : 1) - (b.deviceModelId ? 0 : 1) || a.brand.localeCompare(b.brand) || a.label.localeCompare(b.label, undefined, { numeric: true }));
+}

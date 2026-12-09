@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { inlineIssues } from "@/lib/issues";
 import Link from "next/link";
 import { ShieldCheck } from "lucide-react";
 import { SearchBox } from "@/components/desk/search-box";
@@ -71,7 +72,7 @@ export default async function WarrantyPage({ searchParams }: PageProps<"/desk/wa
                   </p>
                 </div>
               </div>
-              <p className="border-t border-line/80 bg-canvas/40 px-6 py-2 text-[13px] text-ink-2">{j.problemReported}</p>
+              <p className="border-t border-line/80 bg-canvas/40 px-6 py-2 text-[13px] text-ink-2">{inlineIssues(j.problemReported)}</p>
               {j.parts.length > 0 ? (
                 <table className="w-full border-t border-line/80 text-[13px]">
                   <thead className="text-left text-[12px] text-muted">

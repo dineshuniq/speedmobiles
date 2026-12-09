@@ -2,9 +2,11 @@
 
 import { Check, Plus, Search, Smartphone } from "lucide-react";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { createDevice } from "@/server/actions/inventory";
+import { DeviceEditor } from "@/components/devices/device-editor";
 import { findDevices } from "@/server/actions/tickets";
 import { cn } from "@/lib/utils";
+
+const APPLE_LINES = ["iPhone", "iPad", "MacBook", "iMac", "AirPods", "Watch"];
 
 export type DeviceValue = { id: string | null; brand: string; deviceType: string; model: string };
 type Option = { id: string; brand: string; deviceType: string; model: string; label: string; parts: number };
@@ -19,19 +21,23 @@ export function DevicePicker({
   name = "deviceModelId",
   canCreate = true,
   className,
+  initialQuery = "",
+  autoFocus,
 }: {
   value: DeviceValue;
   onChange: (v: DeviceValue) => void;
   name?: string;
   canCreate?: boolean;
   className?: string;
+  /** Start with this search typed in (e.g. the part's "compatible with" text). */
+  initialQuery?: string;
+  autoFocus?: boolean;
 }) {
-  const [q, setQ] = useState("");
-  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState(initialQuery);
+  const [open, setOpen] = useState(!!initialQuery);
   const [opts, setOpts] = useState<Option[]>([]);
   const [creating, setCreating] = useState(false);
   const [draft, setDraft] = useState({ brand: "", deviceType: "", model: "" });
-  const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const box = useRef<HTMLDivElement>(null);
   const shown = q.trim().length >= 2 ? opts : [];
@@ -57,19 +63,13 @@ export function DevicePicker({
   };
 
   const startCreate = () => {
-    // Pre-fill from what was typed: "Samsung Galaxy A54" → brand Samsung, model "Galaxy A54"
-    const [brand = "", ...rest] = q.trim().split(/\s+/);
-    setDraft({ brand, deviceType: "Phone", model: rest.join(" ") });
+    // Pre-fill from what was typed: "Samsung Galaxy A54" → Samsung / Phone / Galaxy A54;
+    // "iPhone 12" → Apple / iPhone / 12.
+    const [first = "", ...rest] = q.trim().split(/\s+/);
+    const apple = APPLE_LINES.find((t) => t.toLowerCase() === first.toLowerCase());
+    setDraft(apple ? { brand: "Apple", deviceType: apple, model: rest.join(" ") } : { brand: first, deviceType: "Phone", model: rest.join(" ") });
     setCreating(true);
-    setError(null);
   };
-
-  const save = () =>
-    start(async () => {
-      const r = await createDevice(draft);
-      if (!r.ok) return setError(r.message);
-      pick({ ...r.device, parts: 0 });
-    });
 
   return (
     <div ref={box} className={cn("relative", className)}>
@@ -87,6 +87,7 @@ export function DevicePicker({
           className="h-11 w-full rounded-xl border border-line bg-surface pr-3 pl-10 text-[14px] outline-none placeholder:text-subtle focus:border-ink/50 focus:ring-4 focus:ring-ink/[0.05]"
           aria-label="Search devices"
           autoComplete="off"
+          autoFocus={autoFocus}
         />
       </div>
       {value.id && (
@@ -130,34 +131,14 @@ export function DevicePicker({
             </>
           )}
           {creating && (
-            <div className="flex flex-col gap-2 p-3">
-              <p className="text-[13px] font-medium">New device</p>
-              <div className="grid grid-cols-3 gap-2">
-                {(["brand", "deviceType", "model"] as const).map((k) => (
-                  <input
-                    key={k}
-                    value={draft[k]}
-                    onChange={(e) => setDraft((d) => ({ ...d, [k]: e.target.value }))}
-                    placeholder={{ brand: "Brand", deviceType: "Type (Phone…)", model: "Model" }[k]}
-                    className="h-9 rounded-lg border border-line px-2.5 text-[13px] outline-none focus:border-ink/50"
-                    aria-label={k}
-                  />
-                ))}
-              </div>
-              {error && <p className="text-[12px] text-bad">{error}</p>}
-              <div className="flex justify-end gap-2">
-                <button type="button" onClick={() => setCreating(false)} className="h-8 rounded-full px-3 text-[13px] text-muted hover:text-ink">
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  disabled={pending || !draft.brand.trim() || !draft.deviceType.trim() || !draft.model.trim()}
-                  onClick={save}
-                  className="h-8 rounded-full bg-ink px-3.5 text-[13px] font-medium text-white disabled:opacity-40"
-                >
-                  {pending ? "Adding…" : "Add device"}
-                </button>
-              </div>
+            <div className="p-3">
+              <p className="mb-2 text-[13px] font-medium">New device</p>
+              <DeviceEditor
+                compact
+                initial={draft}
+                onCancel={() => setCreating(false)}
+                onSaved={(dv) => pick({ ...dv, parts: 0 })}
+              />
             </div>
           )}
         </div>

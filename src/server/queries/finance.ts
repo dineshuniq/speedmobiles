@@ -12,7 +12,14 @@ import { branches, customers, inventoryItems, ticketParts, tickets, users } from
 import { OPEN_STAGES } from "@/lib/job-sheet";
 import type { Period } from "@/lib/period";
 
-export type FinanceFilter = { period: Period; branchId?: string | null; technicianId?: string | null; q?: string };
+/** branchIds: any of these branches (multi-select); branchId: one branch (older callers). */
+export type FinanceFilter = { period: Period; branchId?: string | null; branchIds?: string[] | null; technicianId?: string | null; q?: string };
+
+const branchIdsOf = (f: Pick<FinanceFilter, "branchId" | "branchIds">) => (f.branchIds?.length ? f.branchIds : f.branchId ? [f.branchId] : null);
+const inBranches = (col: typeof tickets.branchId | typeof inventoryItems.branchId, f: Pick<FinanceFilter, "branchId" | "branchIds">) => {
+  const ids = branchIdsOf(f);
+  return ids ? inArray(col, ids) : undefined;
+};
 
 const amount = sql<number>`coalesce(${tickets.finalAmount}, ${tickets.estimatedCost}, 0)`;
 const tech = alias(users, "tech");
@@ -28,7 +35,7 @@ const partsCost = db
   .as("pc");
 
 function scope(f: FinanceFilter): (SQL | undefined)[] {
-  return [f.branchId ? eq(tickets.branchId, f.branchId) : undefined, f.technicianId ? eq(tickets.assignedTechnicianId, f.technicianId) : undefined];
+  return [inBranches(tickets.branchId, f), f.technicianId ? eq(tickets.assignedTechnicianId, f.technicianId) : undefined];
 }
 const deliveredIn = (f: FinanceFilter) =>
   and(eq(tickets.stage, "delivered"), gte(tickets.deliveredAt, f.period.from), lt(tickets.deliveredAt, f.period.to), ...scope(f));
@@ -62,7 +69,7 @@ export async function getFinance(f: FinanceFilter) {
     db
       .select({ value: sql<string>`coalesce(sum(coalesce(${inventoryItems.costPrice}, 0) * ${inventoryItems.quantity}), 0)::bigint` })
       .from(inventoryItems)
-      .where(and(eq(inventoryItems.isActive, true), f.branchId ? eq(inventoryItems.branchId, f.branchId) : undefined)),
+      .where(and(eq(inventoryItems.isActive, true), inBranches(inventoryItems.branchId, f))),
     db.execute<{ day: string; revenue: string; jobs: number }>(sql`
       with days as (
         select generate_series(${f.period.fromYmd}::date, ${f.period.toYmd}::date, interval '1 day')::date as day
@@ -74,7 +81,7 @@ export async function getFinance(f: FinanceFilter) {
       left join tickets t
         on t.stage = 'delivered'
        and (t.delivered_at at time zone 'Asia/Kolkata')::date = d.day
-       ${f.branchId ? sql`and t.branch_id = ${f.branchId}` : sql``}
+       ${branchIdsOf(f) ? sql`and t.branch_id in (${sql.join(branchIdsOf(f)!.map((id) => sql`${id}::uuid`), sql`, `)})` : sql``}
        ${f.technicianId ? sql`and t.assigned_technician_id = ${f.technicianId}` : sql``}
       group by d.day order by d.day`),
     db
@@ -192,7 +199,7 @@ export async function listToCollect(f: Omit<FinanceFilter, "period">) {
       and(
         eq(tickets.stage, "done"),
         isNotNull(tickets.doneAt),
-        f.branchId ? eq(tickets.branchId, f.branchId) : undefined,
+        inBranches(tickets.branchId, f),
         f.technicianId ? eq(tickets.assignedTechnicianId, f.technicianId) : undefined,
       ),
     )

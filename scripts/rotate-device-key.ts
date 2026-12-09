@@ -23,20 +23,21 @@ const db = drizzle(client, { schema: s });
 async function main() {
   const n = await db.transaction(async (tx) => {
     const rows = await tx
-      .select({ id: s.tickets.id, no: s.tickets.jobSheetNo, pw: s.tickets.devicePasswordEnc, pat: s.tickets.securityPatternEnc })
+      .select({ id: s.tickets.id, no: s.tickets.jobSheetNo, pw: s.tickets.devicePasswordEnc, pat: s.tickets.securityPatternEnc, acc: s.tickets.deviceAccountEnc })
       .from(s.tickets)
-      .where(or(isNotNull(s.tickets.devicePasswordEnc), isNotNull(s.tickets.securityPatternEnc)));
+      .where(or(isNotNull(s.tickets.devicePasswordEnc), isNotNull(s.tickets.securityPatternEnc), isNotNull(s.tickets.deviceAccountEnc)));
     for (const r of rows) {
-      let pw: string | null, pat: string | null;
+      let pw: string | null, pat: string | null, acc: string | null;
       try {
         pw = decryptSecret(r.pw, OLD);
         pat = decryptSecret(r.pat, OLD);
+        acc = decryptSecret(r.acc, OLD);
       } catch {
         throw new Error(`${r.no}: cannot decrypt with OLD key — nothing was changed.`);
       }
       await tx
         .update(s.tickets)
-        .set({ devicePasswordEnc: encryptSecret(pw, NEW), securityPatternEnc: encryptSecret(pat, NEW) })
+        .set({ devicePasswordEnc: encryptSecret(pw, NEW), securityPatternEnc: encryptSecret(pat, NEW), deviceAccountEnc: encryptSecret(acc, NEW) })
         .where(eq(s.tickets.id, r.id));
     }
     return rows.length;

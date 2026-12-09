@@ -38,7 +38,7 @@ export default async function EditTicketPage({ params }: PageProps<"/desk/ticket
         branchLocked
         technicians={opts.technicians}
         jobSheetNo={t.jobSheetNo}
-        hasCredentials={!!(t.devicePasswordEnc || t.securityPatternEnc)}
+        hasCredentials={!!(t.devicePasswordEnc || t.securityPatternEnc || t.deviceAccountEnc)}
         defaults={{
           branchId: t.branchId,
           serviceType: t.serviceType,

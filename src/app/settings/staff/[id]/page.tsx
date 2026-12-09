@@ -14,7 +14,7 @@ import { listAllBranches } from "@/server/queries/branches";
 
 export const metadata: Metadata = { title: "Staff account" };
 
-export default async function StaffDetailPage({ params, searchParams }: PageProps<"/admin/staff/[id]">) {
+export default async function StaffDetailPage({ params, searchParams }: PageProps<"/settings/staff/[id]">) {
   await getActor("admin");
   const { id } = await params;
   const sp = await searchParams;
@@ -25,7 +25,7 @@ export default async function StaffDetailPage({ params, searchParams }: PageProp
 
   return (
     <div className="mx-auto max-w-2xl">
-      <Link href="/admin/staff" className="text-[13px] text-muted hover:text-ink">← Staff</Link>
+      <Link href="/settings/staff" className="text-[13px] text-muted hover:text-ink">← Staff</Link>
       <div className="mt-3">
         <PageHeader
           title={u.name}

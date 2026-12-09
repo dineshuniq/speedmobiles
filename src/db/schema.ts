@@ -242,10 +242,19 @@ export const deviceModels = pgTable(
     brand: text("brand").notNull(), //            Apple
     deviceType: text("device_type").notNull(), // iPhone
     model: text("model").notNull(), //            13 Pro
+    /**
+     * Duplicate guard: brand + type + model, upper-cased with every space removed,
+     * so "iphone 12 pro", " iPhone   12 Pro " and "IPHONE 12PRO" are the same device.
+     * Must match deviceKey() in src/lib/devices.ts.
+     */
+    normKey: text("norm_key")
+      .notNull()
+      .generatedAlwaysAs(sql`upper(regexp_replace(brand || device_type || model, '\\s+', '', 'g'))`),
     createdById: text("created_by_id").references(() => users.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
   },
-  (t) => [uniqueIndex("device_models_uq").on(sql`lower(${t.brand})`, sql`lower(${t.deviceType})`, sql`lower(${t.model})`)],
+  (t) => [uniqueIndex("device_models_norm_key_uq").on(t.normKey)],
 );
 
 /* ────────────────────────────────────────────────────────────────────────────
@@ -299,6 +308,8 @@ export const tickets = pgTable(
      */
     devicePasswordEnc: text("device_password_enc"),
     securityPatternEnc: text("security_pattern_enc"),
+    /** SENSITIVE. Account signed in on the device (Apple ID / Google email), encrypted like the passcode. */
+    deviceAccountEnc: text("device_account_enc"),
     credentialsPurgedAt: timestamp("credentials_purged_at", { withTimezone: true }),
 
     // ── Intake ────────────────────────────────────────────────────────────
@@ -490,6 +501,9 @@ export const INVENTORY_AUDIT_ACTIONS = [
   "returned",
   "import",
   "device_created",
+  "device_updated",
+  "device_merged",
+  "device_deleted",
 ] as const;
 
 /** Immutable inventory audit trail (a DB trigger rejects UPDATE/DELETE). */
@@ -596,6 +610,11 @@ export const labelTemplates = pgTable(
     /** auto = spill onto extra labels when it doesn't fit; fixed = always `copies` labels. */
     multiLabel: text("multi_label", { enum: ["auto", "fixed"] }).notNull().default("auto"),
     copies: integer("copies").notNull().default(1),
+    /** Labels per physical sheet: side by side (across) and stacked (down). widthMm/heightMm are one label. */
+    labelsAcross: integer("labels_across").notNull().default(1),
+    labelsDown: integer("labels_down").notNull().default(1),
+    colGapMm: doublePrecision("col_gap_mm").notNull().default(2),
+    rowGapMm: doublePrecision("row_gap_mm").notNull().default(2),
     isDefault: boolean("is_default").notNull().default(false),
     createdById: text("created_by_id").references(() => users.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -604,6 +623,7 @@ export const labelTemplates = pgTable(
   (t) => [
     check("label_templates_size", sql`${t.widthMm} between 10 and 120 and ${t.heightMm} between 10 and 300`),
     check("label_templates_copies", sql`${t.copies} between 1 and 6`),
+    check("label_templates_grid", sql`${t.labelsAcross} between 1 and 4 and ${t.labelsDown} between 1 and 6`),
   ],
 );
 

@@ -43,7 +43,7 @@ export default async function AdminHome() {
               {perBranch.map((b) => (
                 <tr key={b.id} className={b.isActive ? "" : "text-muted"}>
                   <td className="px-6 py-3.5 font-medium">
-                    <Link href={`/admin/branches/${b.id}`} className="hover:underline">{b.name}</Link>
+                    <Link href={`/settings/branches/${b.id}`} className="hover:underline">{b.name}</Link>
                   </td>
                   <td className="px-3 py-3.5 text-right tabular-nums">{b.open}</td>
                   <td className="px-3 py-3.5 text-right tabular-nums">{b.ready}</td>
@@ -57,8 +57,8 @@ export default async function AdminHome() {
 
         <div className="flex flex-col gap-4">
           {[
-            { href: "/admin/branches", icon: Building2, title: "Branches", body: "Addresses, job sheet numbering, invoice prefixes and printed terms." },
-            { href: "/admin/staff", icon: Users, title: "Staff accounts", body: "Create, edit, deactivate Front Desk and Technician logins." },
+            { href: "/settings/branches", icon: Building2, title: "Branches", body: "Addresses, job sheet numbering, invoice prefixes and printed terms." },
+            { href: "/settings/staff", icon: Users, title: "Staff accounts", body: "Create, edit, deactivate Front Desk and Technician logins." },
             { href: "/desk", icon: ArrowUpRight, title: "Front desk", body: "Open the operational dashboard across all branches." },
           ].map(({ href, icon: Icon, title, body }) => (
             <Link key={href} href={href} className="group rounded-3xl border border-line/80 bg-surface p-6 shadow-soft transition-shadow hover:shadow-lift">

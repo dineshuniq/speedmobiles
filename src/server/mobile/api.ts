@@ -117,14 +117,14 @@ async function ticketPayload(actor: Actor, id: string) {
   if (!t) throw new HttpError(404, "Job sheet not found.");
   const caps = await ticketCaps(actor, t);
   if (!caps.view) throw new HttpError(404, "Job sheet not found.");
-  const { devicePasswordEnc, securityPatternEnc, statusKey, ...rest } = t;
+  const { devicePasswordEnc, securityPatternEnc, deviceAccountEnc, statusKey, ...rest } = t;
   const reveals = caps.revealCredentials ? await recentReveals(id) : [];
   return {
     ...rest,
     customer: actor.role === "technician" ? { ...t.customer, notes: null } : t.customer,
     // Payments are front-desk business; technicians see the job, not the cash drawer.
     payments: caps.payment || actor.role !== "technician" ? t.payments : [],
-    credentials: { hasPassword: !!devicePasswordEnc, hasPattern: !!securityPatternEnc, purged: !!t.credentialsPurgedAt, lastViewed: reveals[0] ?? null },
+    credentials: { hasPassword: !!devicePasswordEnc, hasPattern: !!securityPatternEnc, hasAccount: !!deviceAccountEnc, purged: !!t.credentialsPurgedAt, lastViewed: reveals[0] ?? null },
     statusUrl: caps.print ? `${appUrl()}/status/${jobSheetToSlug(t.jobSheetNo)}?k=${statusKey}` : null,
     caps,
   };

@@ -13,7 +13,7 @@ export default async function NewStaffPage() {
   const branches = await listActiveBranches();
   return (
     <div className="mx-auto max-w-2xl">
-      <Link href="/admin/staff" className="text-[13px] text-muted hover:text-ink">← Staff</Link>
+      <Link href="/settings/staff" className="text-[13px] text-muted hover:text-ink">← Staff</Link>
       <div className="mt-3">
         <PageHeader title="New staff account" />
       </div>

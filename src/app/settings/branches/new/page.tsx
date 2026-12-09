@@ -11,7 +11,7 @@ export default async function NewBranchPage() {
   await getActor("admin");
   return (
     <div className="mx-auto max-w-3xl">
-      <Link href="/admin/branches" className="text-[13px] text-muted hover:text-ink">← Branches</Link>
+      <Link href="/settings/branches" className="text-[13px] text-muted hover:text-ink">← Branches</Link>
       <div className="mt-3">
         <PageHeader title="New branch" />
       </div>

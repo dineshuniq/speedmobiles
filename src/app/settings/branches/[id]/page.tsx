@@ -12,7 +12,7 @@ import { getActor } from "@/server/access";
 
 export const metadata: Metadata = { title: "Edit branch" };
 
-export default async function EditBranchPage({ params }: PageProps<"/admin/branches/[id]">) {
+export default async function EditBranchPage({ params }: PageProps<"/settings/branches/[id]">) {
   await getActor("admin");
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
@@ -21,7 +21,7 @@ export default async function EditBranchPage({ params }: PageProps<"/admin/branc
 
   return (
     <div className="mx-auto max-w-3xl">
-      <Link href="/admin/branches" className="text-[13px] text-muted hover:text-ink">← Branches</Link>
+      <Link href="/settings/branches" className="text-[13px] text-muted hover:text-ink">← Branches</Link>
       <div className="mt-3">
         <PageHeader title={b.name} description={b.displayName ?? undefined} />
       </div>

@@ -2,6 +2,7 @@ import "server-only";
 import { and, asc, desc, eq, inArray, isNull, or } from "drizzle-orm";
 import { db } from "@/db";
 import { labelTemplates } from "@/db/schema";
+import { inlineIssues } from "@/lib/issues";
 import { cleanSpec, DEFAULT_LABEL, type LabelData, type LabelSpec } from "@/lib/labels";
 
 /** Templates visible to the viewer: global ones + their branches'. */
@@ -16,7 +17,7 @@ export async function listLabelTemplates(scope: string[] | null) {
 export type LabelTemplate = typeof labelTemplates.$inferSelect;
 
 /** The template to print with: branch default, else global default, else built-in. */
-export async function defaultLabelFor(branchId: string): Promise<Pick<LabelTemplate, "name" | "widthMm" | "heightMm" | "gapMm" | "dpi" | "fields" | "multiLabel" | "copies"> & { id: string | null }> {
+export async function defaultLabelFor(branchId: string): Promise<Pick<LabelTemplate, "name" | "widthMm" | "heightMm" | "gapMm" | "dpi" | "fields" | "multiLabel" | "copies" | "labelsAcross" | "labelsDown" | "colGapMm" | "rowGapMm"> & { id: string | null }> {
   const rows = await db
     .select()
     .from(labelTemplates)
@@ -50,7 +51,7 @@ export function labelDataFor(t: LabelTicket): LabelData {
     mobile: t.customer.mobile,
     device: [t.brand, t.model].filter(Boolean).join(" ") + (t.deviceType ? ` (${t.deviceType})` : ""),
     serial: t.serialNumber,
-    problem: t.problemReported,
+    problem: inlineIssues(t.problemReported),
     expected: day(t.expectedDeliveryAt),
     received: day(t.receivedAt),
     technician: t.assignedTechnician?.name ?? null,

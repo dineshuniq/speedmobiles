@@ -13,6 +13,7 @@ import { PRE_REPAIR_CHECKS, formatJobId, formatJobSheetNo, jobIdPeriod, normaliz
 import { encryptSecret, generateStatusKey } from "@/lib/secrets";
 import { rupeesToPaise } from "@/lib/utils";
 import { inScope, isDesk, type Actor } from "../access";
+import { inlineIssues } from "@/lib/issues";
 import { findOrCreateDeviceModel } from "./devices";
 import { notify, techBranchIds } from "./notifications";
 
@@ -48,6 +49,7 @@ export const intakeSchema = z.object({
   productConfiguration: optText,
   condition: optText,
   devicePassword: optText,
+  deviceAccount: optText.refine((v) => !v || v.length <= 120, "Too long."),
   securityPattern: optText.refine((v) => !v || /^[1-9](-[1-9]){3,8}$/.test(v), "Draw at least 4 dots."),
   credentialsAction: z.enum(["keep", "set", "clear"]).default("set"),
   problemReported: z.string().trim().min(2, "Describe the problem reported by the customer."),
@@ -209,6 +211,7 @@ export async function createTicketCore(
           condition: d.condition,
           devicePasswordEnc: encryptSecret(d.devicePassword),
           securityPatternEnc: encryptSecret(d.securityPattern),
+          deviceAccountEnc: encryptSecret(d.deviceAccount),
           problemReported: d.problemReported,
           preRepairChecklist: parseChecklist(d.checklist),
           termsAcknowledgedAt: now,
@@ -232,7 +235,7 @@ export async function createTicketCore(
         await tx
           .insert(ticketEvents)
           .values({ ticketId: row.id, type: "assignment", body: `Assigned to ${tech?.name ?? "technician"}`, authorId: actor.id });
-        await notify(tx, [d.assignedTechnicianId], { ticketId: row.id, kind: "assigned", title: `New job ${row.jobSheetNo}`, body: `${device.brand} ${device.model} — ${d.problemReported}` });
+        await notify(tx, [d.assignedTechnicianId], { ticketId: row.id, kind: "assigned", title: `New job ${row.jobSheetNo}`, body: `${device.brand} ${device.model} — ${inlineIssues(d.problemReported)}` });
       }
       return row;
     });

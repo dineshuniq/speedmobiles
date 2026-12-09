@@ -87,8 +87,20 @@ export function AssignControl({ ticketId, current, technicians }: { ticketId: st
 
 /* ── Device password / pattern ─────────────────────────────────────────── */
 
-export function CredentialsReveal({ ticketId, hasPassword, hasPattern, purged }: { ticketId: string; hasPassword: boolean; hasPattern: boolean; purged: boolean }) {
-  const [data, setData] = useState<{ password: string | null; pattern: string | null } | null>(null);
+export function CredentialsReveal({
+  ticketId,
+  hasPassword,
+  hasPattern,
+  hasAccount = false,
+  purged,
+}: {
+  ticketId: string;
+  hasPassword: boolean;
+  hasPattern: boolean;
+  hasAccount?: boolean;
+  purged: boolean;
+}) {
+  const [data, setData] = useState<{ password: string | null; pattern: string | null; account?: string | null } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const [left, setLeft] = useState(0);
@@ -100,7 +112,7 @@ export function CredentialsReveal({ ticketId, hasPassword, hasPattern, purged }:
   }, [data]);
 
   if (purged) return <p className="text-[13px] text-muted">Erased automatically after the job was closed.</p>;
-  if (!hasPassword && !hasPattern) return <p className="text-[13px] text-muted">No password or pattern recorded.</p>;
+  if (!hasPassword && !hasPattern && !hasAccount) return <p className="text-[13px] text-muted">No password or pattern recorded.</p>;
 
   return (
     <div className="flex flex-col gap-3">
@@ -110,6 +122,12 @@ export function CredentialsReveal({ ticketId, hasPassword, hasPattern, purged }:
             <div>
               <p className="text-[12px] text-muted">Password</p>
               <p className="mt-0.5 font-mono text-[20px] font-semibold tracking-[0.2em]">{data.password}</p>
+            </div>
+          )}
+          {data.account && (
+            <div>
+              <p className="text-[12px] text-muted">Account on device</p>
+              <p className="mt-0.5 font-mono text-[15px] font-semibold">{data.account}</p>
             </div>
           )}
           {data.pattern && (
@@ -123,6 +141,7 @@ export function CredentialsReveal({ ticketId, hasPassword, hasPattern, purged }:
         <div className="flex items-center gap-3 text-[14px]">
           {hasPassword && <span className="font-mono tracking-[0.3em] text-ink-2">••••••</span>}
           {hasPattern && <span className="rounded-full bg-black/[0.05] px-2.5 py-0.5 text-[12px] text-ink-2">Pattern set</span>}
+          {hasAccount && <span className="rounded-full bg-black/[0.05] px-2.5 py-0.5 text-[12px] text-ink-2">Account email set</span>}
         </div>
       )}
       {error && <p className="text-[12px] text-bad">{error}</p>}

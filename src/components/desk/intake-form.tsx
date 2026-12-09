@@ -3,7 +3,7 @@
 import { LockKeyhole, Printer, Tag, UserRoundCheck } from "lucide-react";
 import { useState, useTransition } from "react";
 import { ActionForm, SubmitButton, useActionResult, useFieldErrors } from "@/components/ui/action-form";
-import { Field, FormMessage, Input, Select, Textarea } from "@/components/ui/form";
+import { Field, FormMessage, Input, Select } from "@/components/ui/form";
 import {
   BRAND_SUGGESTIONS,
   DEVICE_SUGGESTIONS,
@@ -16,6 +16,10 @@ import { cn } from "@/lib/utils";
 import { findCustomerByMobile, type ActionState } from "@/server/actions/tickets";
 import { ChecklistInput } from "./checklist-input";
 import { DevicePicker } from "./device-picker";
+import { IssueBlocks } from "./issue-blocks";
+
+const CONDITION_HINTS = ["No physical damage", "Screen scratched", "Screen cracked", "Back glass cracked", "Frame dented", "Signs of liquid damage", "SIM tray missing"] as const;
+const PROBLEM_HINTS = ["Display broken", "Not charging", "Battery drains fast", "Not powering on", "Speaker not working", "Mic not working", "Camera not working", "Network issue"] as const;
 import { PatternInput, SecretInput } from "./secure-inputs";
 
 export type IntakeDefaults = {
@@ -103,7 +107,7 @@ export function IntakeForm({
   });
 
   return (
-    <ActionForm action={action} hideMessage className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_340px]">
+    <ActionForm action={action} hideMessage autoComplete="off" className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_340px]">
       <div className="flex min-w-0 flex-col gap-6">
         {/* Customer */}
         <Section n="1" title="Customer" description="Search by mobile — returning customers fill in automatically.">
@@ -195,14 +199,8 @@ export function IntakeForm({
               <Input id="productConfiguration" name="productConfiguration" placeholder="128 GB · Midnight" {...dev("productConfiguration")} />
             </F>
           </div>
-          <F name="condition" label="Condition of the product" className="mt-4">
-            <Textarea
-              id="condition"
-              name="condition"
-              defaultValue={defaults.condition ?? ""}
-              placeholder="On condition — e.g. minor scratches on frame, back glass intact"
-              className="min-h-[72px]"
-            />
+          <F name="condition" label="Condition of the product" hint="Type one point, press Enter. Each point can be edited or removed." className="mt-4">
+            <IssueBlocks name="condition" defaultValue={defaults.condition} placeholder="e.g. Minor scratches on frame" suggestions={CONDITION_HINTS} />
           </F>
           <datalist id="brand-list">{BRAND_SUGGESTIONS.map((b) => <option key={b} value={b} />)}</datalist>
           <datalist id="device-list">{DEVICE_SUGGESTIONS.map((d) => <option key={d} value={d} />)}</datalist>
@@ -239,9 +237,14 @@ export function IntakeForm({
           {mode === "edit" && !hasCredentials && <input type="hidden" name="credentialsAction" value="set" />}
           {credAction === "set" && (
             <div className="grid gap-6 xl:grid-cols-[minmax(220px,1fr)_auto]">
-              <F name="devicePassword" label="Password / passcode" hint="Leave blank if none" className="max-w-sm">
-                <SecretInput id="devicePassword" name="devicePassword" placeholder="••••••" />
-              </F>
+              <div className="flex max-w-sm flex-col gap-4">
+                <F name="devicePassword" label="Password / passcode" hint="Leave blank if none">
+                  <SecretInput id="devicePassword" name="devicePassword" placeholder="••••••" />
+                </F>
+                <F name="deviceAccount" label="Account on the device" hint="Apple ID / Google email, if the customer shares it">
+                  <SecretInput id="deviceAccount" name="deviceAccount" placeholder="name@icloud.com" kind="email" />
+                </F>
+              </div>
               <F name="securityPattern" label="Security pattern">
                 <PatternInput name="securityPattern" />
               </F>
@@ -253,14 +256,8 @@ export function IntakeForm({
 
         {/* Problem & checklist */}
         <Section n="4" title="Problem & pre-repair check">
-          <F name="problemReported" label="Problem reported by the customer">
-            <Textarea
-              id="problemReported"
-              name="problemReported"
-              defaultValue={defaults.problemReported}
-              placeholder="e.g. Earpiece speaker not audible during calls"
-              required
-            />
+          <F name="problemReported" label="Problems reported by the customer" hint="One problem per block: type it, press Enter.">
+            <IssueBlocks name="problemReported" defaultValue={defaults.problemReported} placeholder="e.g. Earpiece not audible during calls" suggestions={PROBLEM_HINTS} />
           </F>
           <div className="mt-6">
             <ChecklistInput name="checklist" initial={defaults.checklist ?? emptyChecklist()} />

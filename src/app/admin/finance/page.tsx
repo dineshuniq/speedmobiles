@@ -3,7 +3,8 @@ import Link from "next/link";
 import { Download, Info } from "lucide-react";
 import { RevenueChart } from "@/components/admin/revenue-chart";
 import { Card, CardHeader, EmptyState, PageHeader } from "@/components/ui/card";
-import { ClearFilters, FilterChips, FilterDateRange, FilterSelect, LiveFilters, LiveSearch } from "@/components/ui/live-filters";
+import { ClearFilters, FilterBranches, FilterChips, FilterDateRange, FilterSelect, LiveFilters, LiveSearch } from "@/components/ui/live-filters";
+import { chosenBranches } from "@/lib/branch-filter";
 import { PERIODS, resolvePeriod } from "@/lib/period";
 import { cn, fmtDate, formatINR, timeAgo } from "@/lib/utils";
 import { getActor } from "@/server/access";
@@ -20,20 +21,15 @@ export default async function FinancePage({ searchParams }: PageProps<"/admin/fi
   await getActor("admin");
   const sp = await searchParams;
   const period = resolvePeriod(str(sp.period), str(sp.from), str(sp.to));
-  const branchId = str(sp.branch) ?? null;
   const technicianId = str(sp.tech) ?? null;
   const q = str(sp.q) ?? "";
-  const f = { period, branchId, technicianId, q };
+  const branches = await listAllBranches();
+  const branchIds = chosenBranches(sp.branch, branches);
+  const f = { period, branchIds, technicianId, q };
 
-  const [data, jobs, collect, branches, techs] = await Promise.all([
-    getFinance(f),
-    listFinanceJobs(f, 200),
-    listToCollect(f),
-    listAllBranches(),
-    listTechnicians(),
-  ]);
+  const [data, jobs, collect, techs] = await Promise.all([getFinance(f), listFinanceJobs(f, 200), listToCollect(f), listTechnicians()]);
   const t = data.totals;
-  const exportQs = new URLSearchParams(Object.entries({ period: period.key, from: period.fromYmd, to: period.toYmd, branch: branchId ?? "", tech: technicianId ?? "", q }).filter(([, v]) => v) as [string, string][]);
+  const exportQs = new URLSearchParams(Object.entries({ period: period.key, from: period.fromYmd, to: period.toYmd, branch: branchIds?.join(",") ?? "", tech: technicianId ?? "", q }).filter(([, v]) => v) as [string, string][]);
 
   return (
     <>
@@ -51,7 +47,7 @@ export default async function FinancePage({ searchParams }: PageProps<"/admin/fi
       <LiveFilters className="mb-6">
         <FilterChips param="period" fallback="month" options={PERIODS.filter((p) => p.key !== "custom").map((p) => ({ value: p.key, label: p.label }))} />
         <FilterDateRange extra={{ period: "custom" }} />
-        <FilterSelect param="branch" label="Branch" allLabel="All branches" options={branches.map((b) => ({ value: b.id, label: b.name }))} />
+        <FilterBranches branches={branches} />
         <FilterSelect param="tech" label="Specialist" allLabel="All specialists" options={techs.map((x) => ({ value: x.id, label: x.name }))} />
         <ClearFilters params={["period", "from", "to", "branch", "tech", "q"]} />
       </LiveFilters>

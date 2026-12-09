@@ -10,7 +10,7 @@ export async function GET(req: Request) {
   if (!session || session.user.role !== "admin" || session.user.banned) return new Response("Forbidden", { status: 403 });
   const sp = new URL(req.url).searchParams;
   const period = resolvePeriod(sp.get("period"), sp.get("from"), sp.get("to"));
-  const rows = await listFinanceJobs({ period, branchId: sp.get("branch"), technicianId: sp.get("tech"), q: sp.get("q") ?? "" }, 10_000);
+  const rows = await listFinanceJobs({ period, branchIds: sp.get("branch")?.split(",").filter((id) => /^[0-9a-f-]{36}$/i.test(id)) ?? null, technicianId: sp.get("tech"), q: sp.get("q") ?? "" }, 10_000);
 
   const rupees = (p: number) => (p / 100).toFixed(2);
   const cell = (v: unknown) => {

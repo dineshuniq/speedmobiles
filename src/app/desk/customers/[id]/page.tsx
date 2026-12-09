@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { inlineIssues } from "@/lib/issues";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Plus } from "lucide-react";
@@ -57,7 +58,7 @@ export default async function CustomerPage({ params }: PageProps<"/desk/customer
                     <div className="min-w-0">
                       <p className="text-[14px] font-medium">{t.brand} {t.deviceType} {t.model}</p>
                       <p className="truncate text-[12px] text-muted">
-                        <span className="font-mono">{t.jobSheetNo}</span> · {t.branch.name} · {fmtDateTime(t.receivedAt)} · {t.problemReported}
+                        <span className="font-mono">{t.jobSheetNo}</span> · {t.branch.name} · {fmtDateTime(t.receivedAt)} · {inlineIssues(t.problemReported)}
                       </p>
                     </div>
                     <StagePill stage={t.stage} />
