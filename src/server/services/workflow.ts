@@ -119,7 +119,7 @@ export async function moveStageCore(actor: Actor, ticketId: string, input: MoveI
         if (to === "delivered") {
           await tx
             .update(ticketParts)
-            .set({ warrantyExpiresAt: sql`case when ${ticketParts.warrantyMonths} > 0 then ${now}::timestamptz + make_interval(months => ${ticketParts.warrantyMonths}) else null end` })
+            .set({ warrantyExpiresAt: sql`case when ${ticketParts.warrantyMonths} > 0 then ${now.toISOString()}::timestamptz + make_interval(months => ${ticketParts.warrantyMonths}) else null end` })
             .where(eq(ticketParts.ticketId, ticketId));
         }
       }
