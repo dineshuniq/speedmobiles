@@ -6,7 +6,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/db";
-import { branches, tickets, users } from "@/db/schema";
+import { branches, tickets, userBranches, users } from "@/db/schema";
 import { auth } from "@/lib/auth";
 import { normalizeMobile } from "@/lib/job-sheet";
 import { getActor } from "../access";
@@ -46,6 +46,10 @@ const branchSchema = z.object({
     .transform((v) => v?.toUpperCase() ?? null)
     .refine((v) => !v || /^[A-Z0-9-]{2,20}$/.test(v), "2–20 letters, digits or dashes."),
   invoiceNextSeq: z.coerce.number().int().min(1, "Must be 1 or more."),
+  locationCode: opt
+    .transform((v) => v?.toUpperCase() ?? null)
+    .refine((v) => !v || /^[A-Z][A-Z0-9]{1,9}$/.test(v), "2–10 letters/digits, starting with a letter (e.g. TBM)."),
+  jobIdReset: z.enum(["monthly", "yearly", "never"]).catch("monthly"),
   isActive: z.boolean(),
 });
 
@@ -81,6 +85,13 @@ export async function saveBranch(id: string | null, _prev: ActionState, form: Fo
   const d = p.data;
   const seqErr = await checkSequence(d.jobSheetPrefix, d.jobSheetNextSeq, d.invoicePrefix, d.invoiceNextSeq, id ?? undefined);
   if (seqErr) return seqErr;
+  if (d.locationCode) {
+    const clash = await db.query.branches.findFirst({
+      where: and(eq(branches.locationCode, d.locationCode), id ? ne(branches.id, id) : undefined),
+      columns: { name: true },
+    });
+    if (clash) return { ok: false, message: "Please fix the highlighted fields.", errors: { locationCode: [`Already used by ${clash.name}.`] } };
+  }
 
   if (id) {
     await db.update(branches).set(d).where(eq(branches.id, id));
@@ -115,14 +126,28 @@ const staffSchema = z.object({
   name: z.string().trim().min(2, "Enter the full name."),
   email: z.string().trim().toLowerCase().email("Enter a valid email."),
   phone: opt.transform((v) => (v ? normalizeMobile(v) : null)),
-  role: z.enum(["front_desk", "technician"], { message: "Choose a role." }),
-  branchId: z.string().uuid("Choose a branch."),
+  role: z.enum(["front_desk", "technician", "manager"], { message: "Choose a role." }),
+  /** Every branch the person works at; the first is their primary (home) branch. */
+  branchIds: z.array(z.string().uuid()).min(1, "Assign at least one branch."),
 });
 
 const passwordSchema = z.string().min(8, "At least 8 characters.");
 
 function readStaff(f: FormData) {
-  return staffSchema.safeParse(Object.fromEntries(Object.keys(staffSchema.shape).map((k) => [k, str(f, k)])));
+  const primary = str(f, "branchId");
+  const all = f.getAll("branchIds").map(String).filter(Boolean);
+  // Primary first, then the rest (deduped). Old clients send only branchId.
+  const branchIds = [...new Set([...(primary ? [primary] : []), ...all])];
+  return staffSchema.safeParse({ ...Object.fromEntries(["name", "email", "phone", "role"].map((k) => [k, str(f, k)])), branchIds });
+}
+
+/** Replace a user's branch assignments (primary stays on users.branch_id). */
+async function setUserBranches(userId: string, branchIds: string[]) {
+  await db.transaction(async (tx) => {
+    await tx.update(users).set({ branchId: branchIds[0] }).where(eq(users.id, userId));
+    await tx.delete(userBranches).where(eq(userBranches.userId, userId));
+    await tx.insert(userBranches).values(branchIds.map((branchId) => ({ userId, branchId })));
+  });
 }
 
 async function emailTaken(email: string, exceptId?: string) {
@@ -150,9 +175,10 @@ export async function createStaffCore(form: FormData): Promise<ActionState & { i
       password: pw.data,
       name: p.data.name,
       role: p.data.role,
-      data: { phone: p.data.phone, branchId: p.data.branchId },
+      data: { phone: p.data.phone, branchId: p.data.branchIds[0] },
     },
   });
+  await setUserBranches(user.id, p.data.branchIds);
   revalidatePath("/admin", "layout");
   return { ok: true, message: "Account created.", id: user.id };
 }
@@ -170,7 +196,11 @@ export async function updateStaff(id: string, _prev: ActionState, form: FormData
   const p = readStaff(form);
   if (!p.success) return invalid(p.error);
   if (await emailTaken(p.data.email, id)) return { ok: false, message: "That email is already in use.", errors: { email: ["Already in use."] } };
-  await db.update(users).set(p.data).where(eq(users.id, id));
+  const { branchIds, ...fields } = p.data;
+  await db.update(users).set(fields).where(eq(users.id, id));
+  await setUserBranches(id, branchIds);
+  // Role or branch changes take effect on the next request; sign them out so no stale scope lingers.
+  await auth.api.revokeUserSessions({ headers: await headers(), body: { userId: id } }).catch(() => undefined);
   revalidatePath("/admin", "layout");
   return { ok: true, message: "Saved." };
 }

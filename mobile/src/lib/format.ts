@@ -65,3 +65,16 @@ export function makePassword(len = 10) {
   const chars = "ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
   return Array.from({ length: len }, () => chars[Math.floor(Math.random() * chars.length)]).join("");
 }
+
+/** The shop works in IST: split an instant into its IST date (yyyy-mm-dd) and time (HH:MM). */
+export function istParts(d: string | Date | null | undefined) {
+  if (!d) return { ymd: "", hm: "" };
+  const iso = new Date(new Date(d).getTime() + 330 * 60_000).toISOString();
+  return { ymd: iso.slice(0, 10), hm: iso.slice(11, 16) };
+}
+
+/** Exact timestamp for audit trails: "08 Dec 2026, 14:05". */
+export function exactTime(d: string | Date | null | undefined) {
+  if (!d) return "—";
+  return new Date(d).toLocaleString("en-IN", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Kolkata" });
+}

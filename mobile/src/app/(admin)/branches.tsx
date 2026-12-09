@@ -22,6 +22,8 @@ export type BranchRow = {
   invoiceNextSeq: number;
   isActive: boolean;
   nextJobSheetNo: string;
+  locationCode: string | null;
+  jobIdReset: "monthly" | "yearly" | "never";
 };
 
 export default function BranchesScreen() {
@@ -46,7 +48,7 @@ export default function BranchesScreen() {
             <Row gap={10}>
               <Feather name="hash" size={15} color={C.muted} />
               <Text style={T.small}>Next job sheet</Text>
-              <Text style={[T.mono, { fontWeight: "700", color: C.ink }]}>{b.nextJobSheetNo}</Text>
+              <Text style={[T.mono, { fontWeight: "700", color: C.ink }]}>{b.locationCode ? `${b.locationCode}-MM-YYYY-####` : b.nextJobSheetNo}</Text>
             </Row>
           </Card>
         ))}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { DevicePicker, type DeviceValue } from "@/components/desk/device-picker";
 import { ActionForm, SubmitButton, useFieldErrors } from "@/components/ui/action-form";
 import { Field, Input, Select, Textarea } from "@/components/ui/form";
 import { INVENTORY_CATEGORIES, PART_GRADES } from "@/lib/inventory";
@@ -10,6 +11,8 @@ import type { ActionState } from "@/server/actions/tickets";
 export type ItemValues = {
   branchId?: string;
   kind?: "component" | "device";
+  deviceModelId?: string | null;
+  device?: { brand: string; deviceType: string; model: string } | null;
   name?: string;
   category?: string;
   brand?: string | null;
@@ -47,6 +50,12 @@ export function InventoryItemForm({
 function Fields({ v, branches, isNew }: { v: ItemValues; branches: { id: string; name: string }[]; isNew?: boolean }) {
   const e = useFieldErrors();
   const [kind, setKind] = useState(v.kind ?? "component");
+  const [device, setDevice] = useState<DeviceValue>({
+    id: v.deviceModelId ?? null,
+    brand: v.device?.brand ?? "",
+    deviceType: v.device?.deviceType ?? "",
+    model: v.device?.model ?? "",
+  });
   const f = (name: keyof ItemValues | "initialQuantity", label: string, props: React.ComponentProps<"input"> = {}, hint?: string) => (
     <Field label={label} htmlFor={name} error={e[name]} hint={hint}>
       <Input id={name} name={name} defaultValue={(v[name as keyof ItemValues] as string | number | null | undefined) ?? ""} {...props} />
@@ -77,7 +86,7 @@ function Fields({ v, branches, isNew }: { v: ItemValues; branches: { id: string;
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="sm:col-span-2">{f("name", "Name", { required: true, placeholder: kind === "device" ? "iPhone 11 64GB (refurbished)" : "iPhone 13 display (OLED)" })}</div>
         <Field label="Category" htmlFor="category" error={e.category}>
-          <Select id="category" name="category" defaultValue={v.category ?? (kind === "device" ? "Device" : "Screen")}>
+          <Select id="category" name="category" defaultValue={v.category ?? (kind === "device" ? "Device" : "Display")}>
             {INVENTORY_CATEGORIES.map((c) => (
               <option key={c}>{c}</option>
             ))}
@@ -99,12 +108,17 @@ function Fields({ v, branches, isNew }: { v: ItemValues; branches: { id: string;
             ))}
           </Select>
         </Field>
+        <Field label="Device (catalogue)" error={e.deviceModelId} className="sm:col-span-2" hint={device.id ? `${device.brand} ${device.deviceType} ${device.model} — same list the front desk uses at intake.` : "Link the exact device this part is for; jobs for that device see it first."}>
+          <DevicePicker value={device} onChange={setDevice} />
+        </Field>
         <div className="sm:col-span-2">
-          {f("compatibleWith", "Fits devices", { placeholder: "iPhone 13, iPhone 13 Pro" }, "Technicians see matching parts first for these models.")}
+          {f("compatibleWith", "Also fits", { placeholder: "iPhone 13, iPhone 13 Pro" }, "Technicians see matching parts first for these models.")}
         </div>
         {f("costPrice", "Cost price ₹", { inputMode: "decimal", placeholder: "2,400" })}
         {f("sellPrice", "Selling price ₹", { inputMode: "decimal", placeholder: "3,800" }, "Used as the price when fitted on a job.")}
-        {isNew && f("initialQuantity", "Opening stock", { type: "number", min: 0, defaultValue: "0" } as React.ComponentProps<"input">)}
+        {isNew && f("initialQuantity", "Opening stock", { type: "number", min: 0, max: 500, defaultValue: "0" } as React.ComponentProps<"input">)}
+        {isNew && f("batchNo" as keyof ItemValues, "Batch number", { className: "font-mono uppercase", placeholder: "B-2612-01" }, "Required with opening stock.")}
+        {isNew && f("supplier" as keyof ItemValues, "Supplier", { placeholder: "Mobile Parts Co." })}
         {f("reorderLevel", "Low-stock alert at", { type: "number", min: 0 }, "Flag the item when stock falls to this.")}
         {f("location", "Shelf / bin", { placeholder: "Drawer A3" })}
         {f("sku", "SKU / code", { className: "font-mono uppercase", placeholder: "IP13-OLED" })}
@@ -116,28 +130,59 @@ function Fields({ v, branches, isNew }: { v: ItemValues; branches: { id: string;
   );
 }
 
-export function StockAdjustForm({ action }: { action: (p: ActionState, f: FormData) => Promise<ActionState> }) {
-  const [reason, setReason] = useState<"stock_in" | "adjustment">("stock_in");
+/** Receive stock: every unit gets a unique product code (scanned, typed or generated) and the batch. */
+export function ReceiveStockForm({ action, defaultWarranty }: { action: (p: ActionState, f: FormData) => Promise<ActionState>; defaultWarranty?: number | null }) {
+  const e = useFieldErrors();
+  const [qty, setQty] = useState("1");
+  const [codes, setCodes] = useState("");
+  const n = codes.split(/[\n,;]+/).map((c) => c.trim()).filter(Boolean).length;
   return (
     <ActionForm action={action} resetOnSuccess className="flex flex-col gap-3">
-      <input type="hidden" name="reason" value={reason} />
-      <div className="flex rounded-full bg-black/[0.05] p-1 text-[13px]">
-        {(
-          [
-            ["stock_in", "Receive stock"],
-            ["adjustment", "Correct count"],
-          ] as const
-        ).map(([k, l]) => (
-          <button key={k} type="button" onClick={() => setReason(k)} className={cn("h-8 flex-1 rounded-full font-medium", reason === k ? "bg-surface text-ink shadow-sm" : "text-muted")}>
-            {l}
-          </button>
-        ))}
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Quantity" error={e.quantity}>
+          <Input name="quantity" type="number" min={1} max={500} required value={qty} onChange={(ev) => setQty(ev.target.value)} className="font-mono" />
+        </Field>
+        <Field label="Batch number" error={e.batchNo}>
+          <Input name="batchNo" required placeholder="B-2612-01" className="font-mono uppercase" />
+        </Field>
+        <Field label="Supplier">
+          <Input name="supplier" placeholder="Supplier name" />
+        </Field>
+        <Field label="Purchase date">
+          <Input name="purchaseDate" type="date" />
+        </Field>
+        <Field label="Supplier warranty (months)">
+          <Input name="warrantyMonths" type="number" min={0} max={60} defaultValue={defaultWarranty ?? ""} />
+        </Field>
+        <Field label="Cost each ₹">
+          <Input name="costPrice" inputMode="decimal" placeholder="2,400" />
+        </Field>
       </div>
-      <Field label={reason === "stock_in" ? "Quantity received" : "Change (+ or −)"} htmlFor="change" hint={reason === "adjustment" ? "e.g. −1 for a damaged part" : undefined}>
-        <Input id="change" name="change" type="number" required placeholder={reason === "stock_in" ? "10" : "-1"} className="font-mono" />
+      <Field
+        label="Product codes"
+        error={e.productCodes}
+        hint={n ? `${n} of ${qty || 0} entered${Number(qty) > n ? " — the rest get generated codes" : ""}` : "Scan or type one per line. Leave blank to generate unique codes."}
+      >
+        <Textarea name="productCodes" value={codes} onChange={(ev) => setCodes(ev.target.value)} placeholder={"SM-DSP-000101\nSM-DSP-000102"} className="min-h-[72px] font-mono uppercase" />
       </Field>
-      <Input name="note" placeholder={reason === "stock_in" ? "Supplier / invoice (optional)" : "Reason (optional)"} />
-      <SubmitButton variant="secondary" pendingText="Updating…">{reason === "stock_in" ? "Add to stock" : "Apply correction"}</SubmitButton>
+      <Input name="note" placeholder="Invoice / note (optional)" />
+      <SubmitButton variant="secondary" pendingText="Receiving…">Receive into stock</SubmitButton>
+    </ActionForm>
+  );
+}
+
+/** Correct the count down (damage, loss). Oldest traced units are written off. */
+export function WriteOffForm({ action }: { action: (p: ActionState, f: FormData) => Promise<ActionState> }) {
+  const e = useFieldErrors();
+  return (
+    <ActionForm action={action} resetOnSuccess className="flex flex-col gap-3">
+      <Field label="Units to write off" error={e.quantity}>
+        <Input name="quantity" type="number" min={1} required placeholder="1" className="font-mono" />
+      </Field>
+      <Field label="Reason" error={e.note}>
+        <Input name="note" required placeholder="Damaged in handling, missing at count…" />
+      </Field>
+      <SubmitButton variant="secondary" pendingText="Saving…">Write off</SubmitButton>
     </ActionForm>
   );
 }

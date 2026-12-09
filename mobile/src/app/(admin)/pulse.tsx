@@ -3,7 +3,7 @@ import { router } from "expo-router";
 import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { AppHeader } from "@/components/app-header";
-import { Card, Row, SectionTitle } from "@/components/ui";
+import { Button, Card, Row, SectionTitle } from "@/components/ui";
 import { inr } from "@/lib/format";
 import { useHome } from "@/lib/hooks";
 import { C, R, S, T } from "@/lib/theme";
@@ -13,7 +13,7 @@ type Pulse = {
   kind: "pulse";
   branches: Branch[];
   totals: Omit<Branch, "id" | "name" | "isActive">;
-  staff: { frontDesk: number; technicians: number; admins: number };
+  staff: { frontDesk: number; technicians: number; managers?: number; admins: number };
 };
 
 /**
@@ -33,6 +33,12 @@ export default function PulseScreen() {
         refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => void refetch()} tintColor={C.ink} />}
       >
         <AppHeader headline={!t ? "Pulse" : issues ? `${issues} need attention` : "All running smoothly"} />
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, marginBottom: S.lg }}>
+          <Button title="Analytics" icon="bar-chart-2" variant="secondary" size="sm" onPress={() => router.push("/analytics")} />
+          <Button title="QA desk" icon="shield" variant="secondary" size="sm" onPress={() => router.push("/qa-desk")} />
+          <Button title="Warranty" icon="award" variant="secondary" size="sm" onPress={() => router.push("/warranty-search")} />
+          <Button title="Action log" icon="list" variant="secondary" size="sm" onPress={() => router.push("/action-log")} />
+        </ScrollView>
 
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
           <Big label="Overdue" value={t?.overdue} alert={!!t?.overdue} />
@@ -81,6 +87,7 @@ export default function PulseScreen() {
           <Card style={{ flexDirection: "row", justifyContent: "space-around" }}>
             <Count label="Front desk" value={data?.staff.frontDesk} />
             <Count label="Specialists" value={data?.staff.technicians} />
+            <Count label="Managers" value={data?.staff.managers} />
             <Count label="Admins" value={data?.staff.admins} />
           </Card>
         </Pressable>

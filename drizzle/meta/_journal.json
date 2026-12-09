@@ -36,6 +36,13 @@
       "when": 1794976931183,
       "tag": "0004_part_unit_cost",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796737479142,
+      "tag": "0005_manager_qc_labels",
+      "breakpoints": true
     }
   ]
 }

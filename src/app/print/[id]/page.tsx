@@ -13,6 +13,7 @@ import { decryptSecret } from "@/lib/secrets";
 import { termsFor } from "@/lib/terms";
 import { cn, fmtDate, fmtDateTime, formatINR } from "@/lib/utils";
 import { getActor, ticketCaps } from "@/server/access";
+import { DESK_ROLES } from "@/lib/permissions";
 import { branchAddress, branchTitle } from "@/server/queries/branches";
 import { getTicketDetail } from "@/server/queries/tickets";
 
@@ -21,7 +22,7 @@ export const instant = false;
 export const metadata: Metadata = { title: "Print job sheet", robots: { index: false } };
 
 export default async function PrintPage({ params, searchParams }: PageProps<"/print/[id]">) {
-  const actor = await getActor("front_desk", "admin");
+  const actor = await getActor(...DESK_ROLES);
   const { id } = await params;
   const sp = await searchParams;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();

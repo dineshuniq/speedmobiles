@@ -13,7 +13,7 @@ export const metadata: Metadata = { title: "My queue" };
 
 export default async function TechQueuePage() {
   const actor = await getActor("technician");
-  const { mine, unassigned } = await getTechQueue(actor.id, actor.branchId);
+  const { mine, unassigned } = await getTechQueue(actor.id, actor.branchIds);
   const now = new Date();
   const overdue = mine.filter((t) => t.stage !== "done" && t.expectedDeliveryAt && t.expectedDeliveryAt < now).length;
   const groups = OPEN_STAGES.map((s) => ({ stage: s, rows: mine.filter((t) => t.stage === s) })).filter((g) => g.rows.length);

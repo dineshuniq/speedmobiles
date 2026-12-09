@@ -6,6 +6,7 @@ import { TicketList } from "@/components/desk/ticket-list";
 import { ButtonLink } from "@/components/ui/button";
 import { Card, CardHeader, PageHeader, Stat } from "@/components/ui/card";
 import { getActor } from "@/server/access";
+import { DESK_ROLES } from "@/lib/permissions";
 import { purgeExpiredCredentials } from "@/server/purge";
 import { getDeskDashboard } from "@/server/queries/tickets";
 
@@ -17,15 +18,15 @@ function greeting() {
 }
 
 export default async function DeskDashboard() {
-  const actor = await getActor("front_desk", "admin");
-  const d = await getDeskDashboard(actor.role === "admin" ? null : actor.branchId);
+  const actor = await getActor(...DESK_ROLES);
+  const d = await getDeskDashboard(actor.branchIds);
   after(purgeExpiredCredentials); // belt-and-braces alongside the daily cron
-  const showBranch = actor.role === "admin" || !actor.branchId;
+  const showBranch = actor.branchIds === null || actor.branchIds.length > 1;
 
   return (
     <>
       <PageHeader
-        eyebrow="Front desk"
+        eyebrow={actor.role === "manager" ? "Branch desk" : "Front desk"}
         title={`${greeting()}, ${actor.name.split(" ")[0]}.`}
         actions={
           <ButtonLink href="/desk/tickets/new" size="lg">

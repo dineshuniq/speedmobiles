@@ -1,18 +1,18 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 import { ChevronRight, Plus } from "lucide-react";
 import { ButtonLink } from "@/components/ui/button";
 import { Card, CardHeader, EmptyState, PageHeader } from "@/components/ui/card";
 import { Pill } from "@/components/ui/status";
 import { db } from "@/db";
-import { branches, users } from "@/db/schema";
+import { branches, userBranches, users } from "@/db/schema";
 import { initials, timeAgo } from "@/lib/utils";
 import { getActor } from "@/server/access";
 
 export const metadata: Metadata = { title: "Staff" };
 
-const ROLE = { admin: "Administrator", front_desk: "Front Desk", technician: "Technician" } as const;
+const ROLE = { admin: "Administrator", manager: "Manager", front_desk: "Front Desk", technician: "Technician" } as const;
 
 export default async function StaffPage() {
   await getActor("admin");
@@ -25,19 +25,20 @@ export default async function StaffPage() {
       banned: users.banned,
       createdAt: users.createdAt,
       branchName: branches.name,
+      branchCount: sql<number>`(select count(*)::int from ${userBranches} where ${userBranches.userId} = ${users.id})`,
     })
     .from(users)
     .leftJoin(branches, eq(branches.id, users.branchId))
     .orderBy(asc(users.role), asc(branches.name), asc(users.name));
 
-  const groups = (["front_desk", "technician", "admin"] as const).map((r) => ({ role: r, rows: rows.filter((u) => u.role === r) }));
+  const groups = (["manager", "front_desk", "technician", "admin"] as const).map((r) => ({ role: r, rows: rows.filter((u) => u.role === r) }));
 
   return (
     <>
       <PageHeader
         eyebrow="Admin"
         title="Staff"
-        description="Front Desk and Technician accounts. Staff sign in with their email and password."
+        description="Managers, Front Desk and Technician accounts. Staff can work at several branches; they sign in with their email and password."
         actions={
           <ButtonLink href="/admin/staff/new">
             <Plus className="size-4" /> New staff account
@@ -61,7 +62,7 @@ export default async function StaffPage() {
                         </p>
                         <p className="truncate text-[12px] text-muted">{u.email}</p>
                       </div>
-                      <span className="hidden text-[13px] text-ink-2 sm:block">{u.branchName ?? (u.role === "admin" ? "All branches" : "—")}</span>
+                      <span className="hidden text-[13px] text-ink-2 sm:block">{u.branchName ?? (u.role === "admin" ? "All branches" : "—")}{u.branchCount > 1 ? ` +${u.branchCount - 1}` : ""}</span>
                       <span className="hidden w-28 text-right text-[12px] text-muted md:block">Added {timeAgo(u.createdAt)}</span>
                     </>
                   );

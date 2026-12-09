@@ -8,9 +8,10 @@ import { Badge, Button, Card, SectionTitle } from "@/components/ui";
 import { api, type Role } from "@/lib/api";
 import { C, S, T } from "@/lib/theme";
 
-export type StaffRow = { id: string; name: string; email: string; phone: string | null; role: Role; banned: boolean | null; branchId: string | null; branchName: string | null };
+export type StaffRow = { id: string; name: string; email: string; phone: string | null; role: Role; banned: boolean | null; branchId: string | null; branchName: string | null; branchIds?: string[] };
 
 const GROUPS: { role: Role; title: string }[] = [
+  { role: "manager", title: "Managers" },
   { role: "technician", title: "Specialists" },
   { role: "front_desk", title: "Front desk" },
   { role: "admin", title: "Admins" },
@@ -50,7 +51,8 @@ export default function TeamScreen() {
                         {s.name}
                       </Text>
                       <Text style={T.small}>
-                        {s.branchName ?? "All branches"} · {s.email}
+                        {s.branchName ?? "All branches"}
+                        {(s.branchIds?.length ?? 0) > 1 ? ` +${(s.branchIds?.length ?? 1) - 1}` : ""} · {s.email}
                       </Text>
                     </View>
                     {s.banned ? <Badge text="OFF" /> : null}

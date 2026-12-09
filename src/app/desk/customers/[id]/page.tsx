@@ -10,12 +10,13 @@ import { StagePill } from "@/components/ui/status";
 import { fmtDate, fmtDateTime, formatINR } from "@/lib/utils";
 import { deleteCustomer, updateCustomer } from "@/server/actions/customers";
 import { getActor } from "@/server/access";
+import { DESK_ROLES } from "@/lib/permissions";
 import { getCustomer } from "@/server/queries/customers";
 
 export const metadata: Metadata = { title: "Customer" };
 
 export default async function CustomerPage({ params }: PageProps<"/desk/customers/[id]">) {
-  await getActor("front_desk", "admin");
+  await getActor(...DESK_ROLES);
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const c = await getCustomer(id);

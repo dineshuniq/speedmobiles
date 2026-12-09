@@ -2,7 +2,7 @@ import "server-only";
 import { and, asc, count, desc, eq, gte, ilike, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
-import { branches, customers, ticketEvents, ticketParts, ticketTags, tickets, users } from "@/db/schema";
+import { branches, customers, payments, qaReviews, ticketEvents, ticketParts, ticketTags, ticketWorkLogs, tickets, userBranches, users } from "@/db/schema";
 import { CLOSED_STAGES, OPEN_STAGES, normalizeMobile, parseJobSheetNo, type TicketStage } from "@/lib/job-sheet";
 
 const tech = alias(users, "tech");
@@ -62,13 +62,22 @@ function searchFilter(q: string): SQL | undefined {
     ilike(customers.name, like),
     ilike(tickets.model, like),
     ilike(sql`${tickets.brand} || ' ' || ${tickets.deviceType} || ' ' || ${tickets.model}`, like),
+    ilike(tickets.serialNumber, like),
     digits.length >= 4 ? ilike(customers.mobile, `%${digits}%`) : undefined,
   );
+}
+
+/** Branch scope → SQL. null = everything, [] = nothing. */
+export function inBranches(col: typeof tickets.branchId, ids: string[] | null | undefined): SQL | undefined {
+  if (ids == null) return undefined;
+  return ids.length ? inArray(col, ids) : sql`false`;
 }
 
 export async function listTickets(opts: {
   q?: string;
   branchId?: string | null;
+  /** Actor's branch scope (null = all). Applied on top of branchId. */
+  branchIds?: string[] | null;
   view?: TicketView;
   /** A user id, or "none" for unassigned jobs. */
   technicianId?: string;
@@ -80,7 +89,7 @@ export async function listTickets(opts: {
   balanceDue?: boolean;
   limit?: number;
 }) {
-  const where: (SQL | undefined)[] = [searchFilter(opts.q ?? "")];
+  const where: (SQL | undefined)[] = [searchFilter(opts.q ?? ""), inBranches(tickets.branchId, opts.branchIds)];
   if (opts.branchId) where.push(eq(tickets.branchId, opts.branchId));
   if (opts.technicianId === "none") where.push(isNull(tickets.assignedTechnicianId));
   else if (opts.technicianId) where.push(eq(tickets.assignedTechnicianId, opts.technicianId));
@@ -111,13 +120,13 @@ export async function listTickets(opts: {
 }
 
 /** Front Desk dashboard. */
-export async function getDeskDashboard(branchId: string | null) {
-  const scope = branchId ? eq(tickets.branchId, branchId) : undefined;
+export async function getDeskDashboard(branchIds: string[] | null) {
+  const scope = inBranches(tickets.branchId, branchIds);
   const since72h = new Date(Date.now() - 72 * 3_600_000);
   const since3d = new Date(Date.now() - 3 * 86_400_000);
   const startOfDay = new Date(new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }) + "T00:00:00+05:30");
 
-  const [readyForPickup, recentlyDelivered, recentlyChecked, stageCounts, [{ deliveredToday }], [{ receivedToday }]] =
+  const [readyForPickup, recentlyDelivered, recentlyChecked, stageCounts, [{ deliveredToday }], [{ receivedToday }], qaQueue] =
     await Promise.all([
       baseList().where(and(scope, eq(tickets.stage, "done"))).orderBy(asc(tickets.doneAt)).limit(25),
       baseList()
@@ -135,6 +144,7 @@ export async function getDeskDashboard(branchId: string | null) {
         .groupBy(tickets.stage),
       db.select({ deliveredToday: count() }).from(tickets).where(and(scope, gte(tickets.deliveredAt, startOfDay))),
       db.select({ receivedToday: count() }).from(tickets).where(and(scope, gte(tickets.receivedAt, startOfDay))),
+      baseList().where(and(scope, eq(tickets.stage, "quality_check"))).orderBy(asc(tickets.updatedAt)).limit(25),
     ]);
 
   const byStage = Object.fromEntries(stageCounts.map((r) => [r.stage, r.n])) as Partial<Record<TicketStage, number>>;
@@ -143,10 +153,12 @@ export async function getDeskDashboard(branchId: string | null) {
     readyForPickup,
     recentlyDelivered,
     recentlyChecked,
+    qaQueue,
     counts: {
       open,
       inProgress: open - (byStage.done ?? 0),
       ready: byStage.done ?? 0,
+      qa: byStage.quality_check ?? 0,
       awaitingApproval: byStage.awaiting_approval ?? 0,
       deliveredToday,
       receivedToday,
@@ -155,7 +167,7 @@ export async function getDeskDashboard(branchId: string | null) {
 }
 
 /** Technician home: my open jobs + unassigned jobs in my branch. */
-export async function getTechQueue(techId: string, branchId: string | null) {
+export async function getTechQueue(techId: string, branchIds: string[] | null) {
   const [mine, unassigned] = await Promise.all([
     baseList()
       .where(and(eq(tickets.assignedTechnicianId, techId), inArray(tickets.stage, OPEN_STAGES)))
@@ -164,8 +176,8 @@ export async function getTechQueue(techId: string, branchId: string | null) {
       .where(
         and(
           isNull(tickets.assignedTechnicianId),
-          inArray(tickets.stage, OPEN_STAGES),
-          branchId ? eq(tickets.branchId, branchId) : undefined,
+          inArray(tickets.stage, OPEN_STAGES.filter((s) => s !== "done" && s !== "quality_check")),
+          inBranches(tickets.branchId, branchIds),
         ),
       )
       .orderBy(asc(tickets.receivedAt))
@@ -209,9 +221,16 @@ export async function getTicketDetail(id: string) {
       customer: true,
       branch: true,
       assignedTechnician: { columns: { id: true, name: true } },
-      createdBy: { columns: { id: true, name: true } },
-      parts: { orderBy: asc(ticketParts.createdAt) },
+      createdBy: { columns: { id: true, name: true, role: true } },
+      qaCompletedBy: { columns: { id: true, name: true } },
+      parts: {
+        orderBy: asc(ticketParts.createdAt),
+        with: { stockUnit: { columns: { productCode: true, batchNo: true, supplier: true, purchaseDate: true, warrantyMonths: true } } },
+      },
       events: { orderBy: desc(ticketEvents.createdAt), with: { author: { columns: { id: true, name: true, role: true } } } },
+      workLogs: { orderBy: desc(ticketWorkLogs.createdAt), with: { author: { columns: { id: true, name: true } } } },
+      qaReviews: { orderBy: desc(qaReviews.createdAt), with: { reviewer: { columns: { id: true, name: true } } } },
+      payments: { orderBy: desc(payments.createdAt), with: { receivedBy: { columns: { id: true, name: true } } } },
       tags: {
         orderBy: desc(ticketTags.createdAt),
         with: {
@@ -225,14 +244,23 @@ export async function getTicketDetail(id: string) {
 
 export type TicketDetail = NonNullable<Awaited<ReturnType<typeof getTicketDetail>>>;
 
-/** Active technicians, for assignment and tagging pickers. */
-export async function listTechnicians() {
-  return db
-    .select({ id: users.id, name: users.name, branchId: users.branchId, branchName: branches.name })
-    .from(users)
-    .leftJoin(branches, eq(branches.id, users.branchId))
-    .where(and(eq(users.role, "technician"), or(isNull(users.banned), eq(users.banned, false))))
-    .orderBy(asc(branches.name), asc(users.name));
+/**
+ * Active technicians, for assignment and tagging pickers. branchIds lists every branch
+ * they work at; pass a scope to get only technicians who work in one of those branches.
+ */
+export async function listTechnicians(scope: string[] | null = null) {
+  const [rows, links] = await Promise.all([
+    db
+      .select({ id: users.id, name: users.name, branchId: users.branchId, branchName: branches.name })
+      .from(users)
+      .leftJoin(branches, eq(branches.id, users.branchId))
+      .where(and(eq(users.role, "technician"), or(isNull(users.banned), eq(users.banned, false))))
+      .orderBy(asc(branches.name), asc(users.name)),
+    db.select({ userId: userBranches.userId, branchId: userBranches.branchId }).from(userBranches),
+  ]);
+  return rows
+    .map((r) => ({ ...r, branchIds: [...new Set([...(r.branchId ? [r.branchId] : []), ...links.filter((l) => l.userId === r.id).map((l) => l.branchId)])] }))
+    .filter((r) => scope === null || r.branchIds.some((b) => scope.includes(b)));
 }
 
 export type TechOption = Awaited<ReturnType<typeof listTechnicians>>[number];

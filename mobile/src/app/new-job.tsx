@@ -7,17 +7,19 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { ChecklistGrid, PatternGrid } from "@/components/ticket-parts";
 import { useToast } from "@/components/toast";
 import { Button, Card, Chip, Input, KV, Label, Row } from "@/components/ui";
-import { api, ApiError } from "@/lib/api";
+import { DevicePicker } from "@/components/device-picker";
+import { api, ApiError, type DeviceModel } from "@/lib/api";
 import { BRANDS, CHECKS, CONDITIONS, DEVICES, PROBLEMS, type CheckResult } from "@/lib/domain";
 import { inr, isoDay, rupeesToPaise } from "@/lib/format";
 import { success } from "@/lib/haptics";
 import { C, R, S, T } from "@/lib/theme";
 
-type Options = { branches: { id: string; name: string; nextJobSheetNo: string }[]; defaultBranchId?: string; technicians: { id: string; name: string; branchId: string | null }[] };
+type Options = { branches: { id: string; name: string; nextJobSheetNo: string }[]; defaultBranchId?: string; technicians: { id: string; name: string; branchId: string | null; branchIds?: string[] }[] };
 type Found = { id: string; name: string; altMobile: string | null; ticketCount: number; devices: { brand: string; deviceType: string; model: string; serialNumber: string | null; productConfiguration: string | null }[] } | null;
 
 const STEPS = ["Customer", "Device", "Problem", "Passcode", "Price & delivery", "Confirm"] as const;
-const FIELD_STEP: Record<string, number> = { mobile: 0, customerName: 0, altMobile: 0, brand: 1, deviceType: 1, model: 1, problemReported: 2, securityPattern: 3, termsAcknowledged: 5 };
+const FIELD_STEP: Record<string, number> = { mobile: 0, customerName: 0, altMobile: 0, brand: 1, deviceType: 1, model: 1, deviceModelId: 1, problemReported: 2, securityPattern: 3, expectedDelivery: 4, expectedDeliveryTime: 4, termsAcknowledged: 5 };
+const TIMES = ["11:00", "13:00", "16:00", "18:00", "20:00"];
 const DELIVERY = [
   { label: "Today", d: 0 },
   { label: "Tomorrow", d: 1 },
@@ -54,6 +56,8 @@ function Wizard({ onAnother }: { onAnother: () => void }) {
     estimatedCost: "",
     advancePaid: "",
     expectedDelivery: isoDay(1),
+    expectedDeliveryTime: "18:00",
+    branchId: "",
     assignedTechnicianId: "",
     terms: false,
   });
@@ -61,8 +65,9 @@ function Wizard({ onAnother }: { onAnother: () => void }) {
   const [showPw, setShowPw] = useState(false);
   const [nameEdited, setNameEdited] = useState(false);
   const [created, setCreated] = useState<{ id: string; jobSheetNo: string } | null>(null);
+  const [device, setDevice] = useState<DeviceModel | null>(null);
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((x) => ({ ...x, [k]: v }));
-  const branchId = opts.data?.defaultBranchId ?? opts.data?.branches[0]?.id;
+  const branchId = f.branchId || opts.data?.defaultBranchId || opts.data?.branches[0]?.id;
   const branch = opts.data?.branches.find((b) => b.id === branchId);
 
   // Returning customer lookup as soon as 10 digits are in.
@@ -82,7 +87,7 @@ function Wizard({ onAnother }: { onAnother: () => void }) {
       !!f.brand.trim() && !!f.deviceType.trim() && !!f.model.trim(),
       f.problemReported.trim().length >= 2,
       !f.securityPattern || f.securityPattern.split("-").length >= 4,
-      true,
+      /^\d{4}-\d{2}-\d{2}$/.test(f.expectedDelivery) && /^([01]\d|2[0-3]):[0-5]\d$/.test(f.expectedDeliveryTime),
       f.terms,
     ],
     [digits, f, customerName],
@@ -109,6 +114,8 @@ function Wizard({ onAnother }: { onAnother: () => void }) {
           estimatedCost: f.estimatedCost,
           advancePaid: f.advancePaid,
           expectedDelivery: f.expectedDelivery,
+          expectedDeliveryTime: f.expectedDeliveryTime,
+          deviceModelId: device?.id ?? "",
           assignedTechnicianId: f.assignedTechnicianId,
           termsAcknowledged: f.terms,
         },
@@ -174,6 +181,7 @@ function Wizard({ onAnother }: { onAnother: () => void }) {
                             key={`${d.brand}${d.deviceType}${d.model}`}
                             label={`${d.deviceType === "Phone" ? d.brand : d.deviceType} ${d.model}`}
                             onPress={() => {
+                              setDevice(null);
                               setF((x) => ({ ...x, brand: d.brand, deviceType: d.deviceType, model: d.model, serialNumber: d.serialNumber ?? "", productConfiguration: d.productConfiguration ?? "" }));
                               setStep(2);
                             }}
@@ -191,19 +199,31 @@ function Wizard({ onAnother }: { onAnother: () => void }) {
           {step === 1 && (
             <>
               <Text style={T.hero}>Which device?</Text>
-              <Label>Brand</Label>
-              <Row wrap gap={8}>
-                {BRANDS.map((b) => (
-                  <Chip key={b} label={b} selected={f.brand === b} onPress={() => setF((x) => ({ ...x, brand: b, deviceType: b === "Apple" ? (DEVICES.slice(0, 4).includes(x.deviceType) ? x.deviceType : "iPhone") : "Phone" }))} />
-                ))}
-              </Row>
-              <Label>Device</Label>
-              <Row wrap gap={8}>
-                {(f.brand === "Apple" ? DEVICES.slice(0, 4) : DEVICES.slice(4)).map((d) => (
-                  <Chip key={d} label={d} selected={f.deviceType === d} onPress={() => set("deviceType", d)} />
-                ))}
-              </Row>
-              <Input label="Model" value={f.model} onChangeText={(v) => set("model", v)} placeholder={f.brand === "Apple" ? "13 Pro" : "Galaxy S23"} autoFocus />
+              <DevicePicker
+                value={device}
+                onChange={(d) => {
+                  setDevice(d);
+                  if (d) setF((x) => ({ ...x, brand: d.brand, deviceType: d.deviceType, model: d.model }));
+                }}
+              />
+              {!device && (
+                <>
+                  <Text style={T.small}>Not in the list? Fill it in below — it’s added to the catalogue when you save.</Text>
+                  <Label>Brand</Label>
+                  <Row wrap gap={8}>
+                    {BRANDS.map((b) => (
+                      <Chip key={b} label={b} selected={f.brand === b} onPress={() => setF((x) => ({ ...x, brand: b, deviceType: b === "Apple" ? (DEVICES.slice(0, 4).includes(x.deviceType) ? x.deviceType : "iPhone") : "Phone" }))} />
+                    ))}
+                  </Row>
+                  <Label>Device</Label>
+                  <Row wrap gap={8}>
+                    {(f.brand === "Apple" ? DEVICES.slice(0, 4) : DEVICES.slice(4)).map((d) => (
+                      <Chip key={d} label={d} selected={f.deviceType === d} onPress={() => set("deviceType", d)} />
+                    ))}
+                  </Row>
+                  <Input label="Model" value={f.model} onChangeText={(v) => set("model", v)} placeholder={f.brand === "Apple" ? "13 Pro" : "Galaxy S23"} />
+                </>
+              )}
               <Label>Condition</Label>
               <Row wrap gap={8}>
                 {CONDITIONS.map((c) => (
@@ -281,17 +301,48 @@ function Wizard({ onAnother }: { onAnother: () => void }) {
               <Text style={T.hero}>Price & delivery</Text>
               <Input big label="Estimate ₹" value={f.estimatedCost} onChangeText={(v) => set("estimatedCost", v.replace(/[^\d.]/g, ""))} keyboardType="decimal-pad" placeholder="3,800" />
               <Input label="Advance paid ₹" value={f.advancePaid} onChangeText={(v) => set("advancePaid", v.replace(/[^\d.]/g, ""))} keyboardType="decimal-pad" placeholder="0" />
-              <Label>Ready by</Label>
+              <Label>Ready by · date (required)</Label>
               <Row wrap gap={8}>
                 {DELIVERY.map((d) => (
                   <Chip key={d.label} label={d.label} selected={f.expectedDelivery === isoDay(d.d)} onPress={() => set("expectedDelivery", isoDay(d.d))} />
                 ))}
               </Row>
+              <Label>Time (required)</Label>
+              <Row wrap gap={8}>
+                {TIMES.map((t) => (
+                  <Chip key={t} label={t} selected={f.expectedDeliveryTime === t} onPress={() => set("expectedDeliveryTime", t)} />
+                ))}
+              </Row>
+              <Row gap={10}>
+                <View style={{ flex: 1.3 }}>
+                  <Input label="Other date" value={f.expectedDelivery} onChangeText={(v) => set("expectedDelivery", v)} placeholder="YYYY-MM-DD" keyboardType="numbers-and-punctuation" />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Input
+                    label="Other time"
+                    value={f.expectedDeliveryTime}
+                    onChangeText={(v) => set("expectedDeliveryTime", v)}
+                    placeholder="HH:MM"
+                    keyboardType="numbers-and-punctuation"
+                    error={!valid[4] ? "Check date / time" : undefined}
+                  />
+                </View>
+              </Row>
+              {(opts.data?.branches.length ?? 0) > 1 && (
+                <>
+                  <Label>Branch</Label>
+                  <Row wrap gap={8}>
+                    {opts.data?.branches.map((b) => (
+                      <Chip key={b.id} label={b.name} selected={branchId === b.id} onPress={() => setF((x) => ({ ...x, branchId: b.id, assignedTechnicianId: "" }))} />
+                    ))}
+                  </Row>
+                </>
+              )}
               <Label>Specialist (optional)</Label>
               <Row wrap gap={8}>
                 <Chip label="Assign later" selected={!f.assignedTechnicianId} onPress={() => set("assignedTechnicianId", "")} />
                 {(opts.data?.technicians ?? [])
-                  .filter((t) => !t.branchId || t.branchId === branchId)
+                  .filter((t) => (t.branchIds?.length ? t.branchIds.includes(branchId ?? "") : !t.branchId || t.branchId === branchId))
                   .map((t) => (
                     <Chip key={t.id} label={t.name} selected={f.assignedTechnicianId === t.id} onPress={() => set("assignedTechnicianId", t.id)} />
                   ))}
@@ -308,7 +359,7 @@ function Wizard({ onAnother }: { onAnother: () => void }) {
                 <KV k="Problem" v={f.problemReported} />
                 <KV k="Passcode" v={f.devicePassword || f.securityPattern ? "Recorded" : "None"} />
                 <KV k="Estimate" v={inr(rupeesToPaise(f.estimatedCost))} />
-                <KV k="Ready by" v={DELIVERY.find((d) => isoDay(d.d) === f.expectedDelivery)?.label ?? f.expectedDelivery} />
+                <KV k="Ready by" v={`${DELIVERY.find((d) => isoDay(d.d) === f.expectedDelivery)?.label ?? f.expectedDelivery}, ${f.expectedDeliveryTime}`} />
                 <KV k="Branch" v={branch?.name} />
               </Card>
               <Pressable
@@ -358,7 +409,7 @@ function Created({ job, onAnother }: { job: { id: string; jobSheetNo: string }; 
         >
           {job.jobSheetNo}
         </Text>
-        <Text style={{ color: "#C7C7CC", fontSize: 15 }}>Print the job sheet and device tag from the web counter.</Text>
+        <Text style={{ color: "#C7C7CC", fontSize: 15 }}>Print the job sheet and the TSC device labels from the web counter (Print label on the job).</Text>
       </View>
       <View style={{ padding: S.xl, gap: 10, maxWidth: 520, width: "100%", alignSelf: "center" }}>
         <Button title="Open job" icon="arrow-right" variant="accent" size="lg" full onPress={() => router.replace(`/ticket/${job.id}`)} />

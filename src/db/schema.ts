@@ -2,11 +2,13 @@ import { relations, sql } from "drizzle-orm";
 import {
   boolean,
   check,
+  doublePrecision,
   index,
   integer,
   jsonb,
   pgEnum,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -23,7 +25,8 @@ import type { ChecklistEntry } from "@/lib/job-sheet";
  * Enums
  * ──────────────────────────────────────────────────────────────────────────── */
 
-export const userRole = pgEnum("user_role", ["admin", "front_desk", "technician"]);
+/** Manager = branch supervisor over Front Desk and Technicians in their branch(es). */
+export const userRole = pgEnum("user_role", ["admin", "front_desk", "technician", "manager"]);
 
 /** "Service Type" — paper default is "Carry in". */
 export const serviceType = pgEnum("service_type", ["carry_in", "pickup", "courier", "onsite"]);
@@ -55,6 +58,11 @@ export const ticketEventType = pgEnum("ticket_event_type", [
   "tag",
   "estimate_change",
   "credential_viewed", //    audit: someone revealed the device password / pattern
+  "work_log", //             technician action & proof entry (gates stage moves)
+  "qa_requested",
+  "qa_approved",
+  "qa_rejected",
+  "payment",
 ]);
 
 export const eventVisibility = pgEnum("event_visibility", ["internal", "customer"]);
@@ -94,11 +102,33 @@ export const branches = pgTable(
     invoicePrefix: text("invoice_prefix"),
     invoiceNextSeq: integer("invoice_next_seq").notNull().default(1),
 
+    /**
+     * Job ID format [LOCATION_ID]-[MM]-[YYYY]-[SEQUENCE], e.g. "TBM-12-2026-0007".
+     * When set, new jobs use it (legacy PREFIX/SEQ otherwise). The sequence restarts
+     * each jobIdReset period; counters live in job_id_counters.
+     */
+    locationCode: text("location_code").unique(),
+    jobIdReset: text("job_id_reset", { enum: ["monthly", "yearly", "never"] }).notNull().default("monthly"),
+
     isActive: boolean("is_active").notNull().default(true),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
   },
-  (t) => [check("branches_prefix_format", sql`${t.jobSheetPrefix} ~ '^[A-Z0-9]{2,20}$'`)],
+  (t) => [
+    check("branches_prefix_format", sql`${t.jobSheetPrefix} ~ '^[A-Z0-9]{2,20}$'`),
+    check("branches_location_code_format", sql`${t.locationCode} is null or ${t.locationCode} ~ '^[A-Z0-9]{2,10}$'`),
+  ],
+);
+
+/** Atomic per-branch, per-period Job ID sequence (period "2026-12", "2026" or "all"). */
+export const jobIdCounters = pgTable(
+  "job_id_counters",
+  {
+    branchId: uuid("branch_id").notNull().references(() => branches.id, { onDelete: "cascade" }),
+    period: text("period").notNull(),
+    lastSeq: integer("last_seq").notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.branchId, t.period] })],
 );
 
 /* ────────────────────────────────────────────────────────────────────────────
@@ -124,6 +154,17 @@ export const users = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
   },
   (t) => [index("users_role_branch_idx").on(t.role, t.branchId)],
+);
+
+/** Branch assignments: a user may be scoped to several branches. users.branchId stays the primary one. */
+export const userBranches = pgTable(
+  "user_branches",
+  {
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id").notNull().references(() => branches.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.branchId] }), index("user_branches_branch_idx").on(t.branchId)],
 );
 
 export const sessions = pgTable("sessions", {
@@ -189,6 +230,25 @@ export const customers = pgTable(
 );
 
 /* ────────────────────────────────────────────────────────────────────────────
+ * Device catalogue — the one map shared by intake ("Add device") and inventory
+ * (parts are filed under Category → Device). Typing a device at intake
+ * autocompletes from here; unknown devices are created inline.
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+export const deviceModels = pgTable(
+  "device_models",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    brand: text("brand").notNull(), //            Apple
+    deviceType: text("device_type").notNull(), // iPhone
+    model: text("model").notNull(), //            13 Pro
+    createdById: text("created_by_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("device_models_uq").on(sql`lower(${t.brand})`, sql`lower(${t.deviceType})`, sql`lower(${t.model})`)],
+);
+
+/* ────────────────────────────────────────────────────────────────────────────
  * Tickets = job sheets
  * Device fields live on the ticket (as on paper), so each sheet is a faithful
  * snapshot; a customer's device history is just their past tickets.
@@ -222,6 +282,7 @@ export const tickets = pgTable(
     brand: text("brand").notNull(), //                       "Apple"
     deviceType: text("device_type").notNull(), //            "Device": "iPhone"
     model: text("model").notNull(), //                       "Device Model": "13", "SE2020"
+    deviceModelId: uuid("device_model_id").references(() => deviceModels.id, { onDelete: "set null" }),
     /** "Serial Number" — null when the sheet says "Nill". */
     serialNumber: text("serial_number"),
     /** "Product Configuration" — storage/colour, optional. */
@@ -274,6 +335,12 @@ export const tickets = pgTable(
     warrantyNotes: text("warranty_notes"),
     warrantyExpiresAt: timestamp("warranty_expires_at", { withTimezone: true }), // set on delivery
 
+    // ── QA (quality check by the creator / branch desk) ──────────────────
+    qaCompletedById: text("qa_completed_by_id").references(() => users.id, { onDelete: "set null" }),
+    qaCompletedAt: timestamp("qa_completed_at", { withTimezone: true }),
+    /** Set when the balance was collected through "Complete payment". */
+    paidAt: timestamp("paid_at", { withTimezone: true }),
+
     // ── Lifecycle timestamps ─────────────────────────────────────────────
     doneAt: timestamp("done_at", { withTimezone: true }),
     deliveredAt: timestamp("delivered_at", { withTimezone: true }),
@@ -308,6 +375,11 @@ export const ticketParts = pgTable(
     unitCost: integer("unit_cost"),
     /** Set when the part was taken from stock — removing the part returns it to stock. */
     inventoryItemId: uuid("inventory_item_id").references(() => inventoryItems.id, { onDelete: "set null" }),
+    /** The exact traced unit (product code / batch) that was fitted. */
+    stockUnitId: uuid("stock_unit_id").references(() => stockUnits.id, { onDelete: "set null" }),
+    /** Customer warranty on this replaced component (months); expiry is set on delivery. */
+    warrantyMonths: integer("warranty_months"),
+    warrantyExpiresAt: timestamp("warranty_expires_at", { withTimezone: true }),
     addedById: text("added_by_id").references(() => users.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -336,6 +408,8 @@ export const inventoryItems = pgTable(
     name: text("name").notNull(), //                 "iPhone 13 display (OLED)"
     category: text("category").notNull().default("Other"), // Screen, Battery, Camera…
     brand: text("brand"), //                          Apple
+    /** Device this part is filed under (Category → Device). Null for generic parts. */
+    deviceModelId: uuid("device_model_id").references(() => deviceModels.id, { onDelete: "set null" }),
     /** Free text the picker matches against the job's device: "iPhone 13, iPhone 13 Pro". */
     compatibleWith: text("compatible_with"),
     grade: text("grade"), //                          Original / OEM / High copy
@@ -371,6 +445,166 @@ export const inventoryMovements = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("inventory_movements_item_idx").on(t.itemId, t.createdAt)],
+);
+
+/**
+ * Individually traced stock: every unit received carries a unique product code and
+ * its batch, supplier, purchase date and supplier warranty. When fitted it links to
+ * the job, so searching a product code shows its whole life.
+ */
+export const stockUnitStatus = pgEnum("stock_unit_status", ["in_stock", "used", "written_off"]);
+
+export const stockUnits = pgTable(
+  "stock_units",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    itemId: uuid("item_id").notNull().references(() => inventoryItems.id),
+    productCode: text("product_code").notNull().unique(),
+    batchNo: text("batch_no").notNull(),
+    supplier: text("supplier"),
+    purchaseDate: timestamp("purchase_date", { withTimezone: true }),
+    /** Supplier warranty on the part, months. */
+    warrantyMonths: integer("warranty_months"),
+    costPrice: integer("cost_price"), // paise
+    status: stockUnitStatus("status").notNull().default("in_stock"),
+    ticketId: uuid("ticket_id").references(() => tickets.id, { onDelete: "set null" }),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    createdById: text("created_by_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("stock_units_item_status_idx").on(t.itemId, t.status, t.createdAt),
+    index("stock_units_batch_idx").on(t.batchNo),
+    index("stock_units_ticket_idx").on(t.ticketId),
+  ],
+);
+
+export const INVENTORY_AUDIT_ACTIONS = [
+  "item_created",
+  "item_updated",
+  "item_activated",
+  "item_deactivated",
+  "stock_in",
+  "adjustment",
+  "deducted",
+  "returned",
+  "import",
+  "device_created",
+] as const;
+
+/** Immutable inventory audit trail (a DB trigger rejects UPDATE/DELETE). */
+export const inventoryAuditLogs = pgTable(
+  "inventory_audit_logs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    action: text("action", { enum: INVENTORY_AUDIT_ACTIONS }).notNull(),
+    itemId: uuid("item_id").references(() => inventoryItems.id, { onDelete: "set null" }),
+    branchId: uuid("branch_id").references(() => branches.id, { onDelete: "set null" }),
+    ticketId: uuid("ticket_id").references(() => tickets.id, { onDelete: "set null" }),
+    summary: text("summary").notNull(),
+    details: jsonb("details").$type<Record<string, unknown>>(),
+    authorId: text("author_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("inventory_audit_item_idx").on(t.itemId, t.createdAt), index("inventory_audit_branch_idx").on(t.branchId, t.createdAt)],
+);
+
+/**
+ * Technician "Action & Proof" log. Every stage move by a technician needs one;
+ * a part replacement logged here deducts the part from stock in the same transaction.
+ */
+export const ticketWorkLogs = pgTable(
+  "ticket_work_logs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ticketId: uuid("ticket_id").notNull().references(() => tickets.id, { onDelete: "cascade" }),
+    action: text("action").notNull(), //  "Replaced battery"
+    proof: text("proof").notNull(), //    what was tested / observed
+    fromStage: ticketStage("from_stage"),
+    toStage: ticketStage("to_stage"),
+    ticketPartId: uuid("ticket_part_id").references(() => ticketParts.id, { onDelete: "set null" }),
+    authorId: text("author_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("ticket_work_logs_ticket_idx").on(t.ticketId, t.createdAt)],
+);
+
+/** QA desk decisions (approve → Done, reject → back to the technician). */
+export const qaReviews = pgTable(
+  "qa_reviews",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ticketId: uuid("ticket_id").notNull().references(() => tickets.id, { onDelete: "cascade" }),
+    result: text("result", { enum: ["approved", "rejected"] }).notNull(),
+    checklist: jsonb("checklist").$type<ChecklistEntry[]>().notNull().default([]),
+    reason: text("reason"),
+    reviewerId: text("reviewer_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("qa_reviews_ticket_idx").on(t.ticketId, t.createdAt)],
+);
+
+/** In-app notifications (QA requested / returned / approved, assignments). */
+export const notifications = pgTable(
+  "notifications",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    ticketId: uuid("ticket_id").references(() => tickets.id, { onDelete: "cascade" }),
+    kind: text("kind", { enum: ["qa_requested", "qa_rejected", "qa_approved", "assigned"] }).notNull(),
+    title: text("title").notNull(),
+    body: text("body"),
+    readAt: timestamp("read_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("notifications_inbox_idx").on(t.userId, t.readAt, t.createdAt)],
+);
+
+/** Collected payments. UPI needs a transaction reference; cash keeps the denomination count. */
+export type CashCount = { note: number; count: number }[];
+export const payments = pgTable(
+  "payments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ticketId: uuid("ticket_id").notNull().references(() => tickets.id, { onDelete: "cascade" }),
+    amount: integer("amount").notNull(), //          paise applied to the bill
+    mode: text("mode", { enum: ["upi", "cash"] }).notNull(),
+    reference: text("reference"), //                 UPI transaction / reference ID
+    denominations: jsonb("denominations").$type<CashCount>(),
+    coins: integer("coins"), //                      paise
+    tendered: integer("tendered"), //                cash handed over (paise)
+    changeGiven: integer("change_given"), //         paise
+    receivedById: text("received_by_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("payments_ticket_idx").on(t.ticketId), index("payments_created_idx").on(t.createdAt)],
+);
+
+/** Barcode label templates for the TSC TTP-450 (or any label printer). branchId null = all branches. */
+export const labelTemplates = pgTable(
+  "label_templates",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    branchId: uuid("branch_id").references(() => branches.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    widthMm: doublePrecision("width_mm").notNull(),
+    heightMm: doublePrecision("height_mm").notNull(),
+    gapMm: doublePrecision("gap_mm").notNull().default(2),
+    dpi: integer("dpi").notNull().default(203),
+    /** Ordered content keys, e.g. ["jobId","barcode","clientName"]. */
+    fields: jsonb("fields").$type<string[]>().notNull().default([]),
+    /** auto = spill onto extra labels when it doesn't fit; fixed = always `copies` labels. */
+    multiLabel: text("multi_label", { enum: ["auto", "fixed"] }).notNull().default("auto"),
+    copies: integer("copies").notNull().default(1),
+    isDefault: boolean("is_default").notNull().default(false),
+    createdById: text("created_by_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
+  },
+  (t) => [
+    check("label_templates_size", sql`${t.widthMm} between 10 and 120 and ${t.heightMm} between 10 and 300`),
+    check("label_templates_copies", sql`${t.copies} between 1 and 6`),
+  ],
 );
 
 /**
@@ -438,8 +672,14 @@ export const branchesRelations = relations(branches, ({ many }) => ({
 
 export const usersRelations = relations(users, ({ one, many }) => ({
   branch: one(branches, { fields: [users.branchId], references: [branches.id] }),
+  branchLinks: many(userBranches),
   assignedTickets: many(tickets, { relationName: "assignee" }),
   tags: many(ticketTags, { relationName: "tagged" }),
+}));
+
+export const userBranchesRelations = relations(userBranches, ({ one }) => ({
+  user: one(users, { fields: [userBranches.userId], references: [users.id] }),
+  branch: one(branches, { fields: [userBranches.branchId], references: [branches.id] }),
 }));
 
 export const customersRelations = relations(customers, ({ one, many }) => ({
@@ -455,8 +695,13 @@ export const ticketsRelations = relations(tickets, ({ one, many }) => ({
     references: [users.id],
     relationName: "assignee",
   }),
-  createdBy: one(users, { fields: [tickets.createdById], references: [users.id] }),
+  createdBy: one(users, { fields: [tickets.createdById], references: [users.id], relationName: "creator" }),
+  qaCompletedBy: one(users, { fields: [tickets.qaCompletedById], references: [users.id], relationName: "qa" }),
+  deviceModel: one(deviceModels, { fields: [tickets.deviceModelId], references: [deviceModels.id] }),
   parts: many(ticketParts),
+  workLogs: many(ticketWorkLogs),
+  qaReviews: many(qaReviews),
+  payments: many(payments),
   events: many(ticketEvents),
   tags: many(ticketTags),
   lookups: many(ticketLookups),
@@ -465,11 +710,36 @@ export const ticketsRelations = relations(tickets, ({ one, many }) => ({
 export const ticketPartsRelations = relations(ticketParts, ({ one }) => ({
   ticket: one(tickets, { fields: [ticketParts.ticketId], references: [tickets.id] }),
   inventoryItem: one(inventoryItems, { fields: [ticketParts.inventoryItemId], references: [inventoryItems.id] }),
+  stockUnit: one(stockUnits, { fields: [ticketParts.stockUnitId], references: [stockUnits.id] }),
 }));
 
 export const inventoryItemsRelations = relations(inventoryItems, ({ one, many }) => ({
   branch: one(branches, { fields: [inventoryItems.branchId], references: [branches.id] }),
+  deviceModel: one(deviceModels, { fields: [inventoryItems.deviceModelId], references: [deviceModels.id] }),
   movements: many(inventoryMovements),
+  units: many(stockUnits),
+}));
+
+export const stockUnitsRelations = relations(stockUnits, ({ one }) => ({
+  item: one(inventoryItems, { fields: [stockUnits.itemId], references: [inventoryItems.id] }),
+  ticket: one(tickets, { fields: [stockUnits.ticketId], references: [tickets.id] }),
+  createdBy: one(users, { fields: [stockUnits.createdById], references: [users.id] }),
+}));
+
+export const ticketWorkLogsRelations = relations(ticketWorkLogs, ({ one }) => ({
+  ticket: one(tickets, { fields: [ticketWorkLogs.ticketId], references: [tickets.id] }),
+  author: one(users, { fields: [ticketWorkLogs.authorId], references: [users.id] }),
+  part: one(ticketParts, { fields: [ticketWorkLogs.ticketPartId], references: [ticketParts.id] }),
+}));
+
+export const qaReviewsRelations = relations(qaReviews, ({ one }) => ({
+  ticket: one(tickets, { fields: [qaReviews.ticketId], references: [tickets.id] }),
+  reviewer: one(users, { fields: [qaReviews.reviewerId], references: [users.id] }),
+}));
+
+export const paymentsRelations = relations(payments, ({ one }) => ({
+  ticket: one(tickets, { fields: [payments.ticketId], references: [tickets.id] }),
+  receivedBy: one(users, { fields: [payments.receivedById], references: [users.id] }),
 }));
 
 export const inventoryMovementsRelations = relations(inventoryMovements, ({ one }) => ({

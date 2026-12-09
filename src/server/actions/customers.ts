@@ -8,6 +8,7 @@ import { db } from "@/db";
 import { customers, tickets } from "@/db/schema";
 import { normalizeMobile } from "@/lib/job-sheet";
 import { getActor } from "../access";
+import { DESK_ROLES } from "@/lib/permissions";
 import type { ActionState } from "./tickets";
 
 const schema = z.object({
@@ -44,21 +45,21 @@ async function mobileTaken(mobile: string, exceptId?: string) {
 }
 
 export async function createCustomer(_prev: ActionState, form: FormData): Promise<ActionState> {
-  const actor = await getActor("front_desk", "admin");
+  const actor = await getActor(...DESK_ROLES);
   const p = read(form);
   if (!p.success) return { ok: false, message: "Please fix the highlighted fields.", errors: z.flattenError(p.error).fieldErrors };
   const dup = await mobileTaken(p.data.mobile);
   if (dup) return { ok: false, message: `This mobile already belongs to ${dup.name}.`, errors: { mobile: ["Already registered."] } };
   const [c] = await db
     .insert(customers)
-    .values({ ...p.data, firstBranchId: actor.branchId, createdById: actor.id })
+    .values({ ...p.data, firstBranchId: actor.branchId ?? actor.branchIds?.[0] ?? null, createdById: actor.id })
     .returning({ id: customers.id });
   revalidatePath("/desk/customers");
   redirect(`/desk/customers/${c.id}`);
 }
 
 export async function updateCustomer(id: string, _prev: ActionState, form: FormData): Promise<ActionState> {
-  await getActor("front_desk", "admin");
+  await getActor(...DESK_ROLES);
   const p = read(form);
   if (!p.success) return { ok: false, message: "Please fix the highlighted fields.", errors: z.flattenError(p.error).fieldErrors };
   const dup = await mobileTaken(p.data.mobile, id);
@@ -70,7 +71,7 @@ export async function updateCustomer(id: string, _prev: ActionState, form: FormD
 
 /** Soft delete — job sheet history is kept. Blocked while the customer has open jobs. */
 export async function deleteCustomer(id: string): Promise<ActionState> {
-  await getActor("front_desk", "admin");
+  await getActor(...DESK_ROLES);
   const open = await db.query.tickets.findFirst({
     where: and(eq(tickets.customerId, id), isNull(tickets.closedAt)),
     columns: { jobSheetNo: true },

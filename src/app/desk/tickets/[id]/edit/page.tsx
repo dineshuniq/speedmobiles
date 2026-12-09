@@ -3,9 +3,10 @@ import { notFound } from "next/navigation";
 import { IntakeForm } from "@/components/desk/intake-form";
 import { ButtonLink } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/card";
-import { paiseToRupeesInput, toDateInput } from "@/lib/utils";
+import { paiseToRupeesInput, toDateInput, toTimeInput } from "@/lib/utils";
 import { updateIntake } from "@/server/actions/tickets";
 import { getActor, ticketCaps } from "@/server/access";
+import { DESK_ROLES } from "@/lib/permissions";
 import { intakeOptions } from "@/server/queries/intake";
 import { getTicketDetail } from "@/server/queries/tickets";
 
@@ -13,7 +14,7 @@ export const metadata: Metadata = { title: "Edit job sheet" };
 
 export default async function EditTicketPage({ params }: PageProps<"/desk/tickets/[id]/edit">) {
   const { id } = await params;
-  const actor = await getActor("front_desk", "admin");
+  const actor = await getActor(...DESK_ROLES);
   const t = await getTicketDetail(id);
   if (!t) notFound();
   const caps = await ticketCaps(actor, t);
@@ -55,6 +56,8 @@ export default async function EditTicketPage({ params }: PageProps<"/desk/ticket
           estimatedCost: paiseToRupeesInput(t.estimatedCost),
           advancePaid: t.advancePaid ? paiseToRupeesInput(t.advancePaid) : "",
           expectedDelivery: toDateInput(t.expectedDeliveryAt),
+          expectedDeliveryTime: toTimeInput(t.expectedDeliveryAt),
+          deviceModelId: t.deviceModelId,
         }}
       />
     </>

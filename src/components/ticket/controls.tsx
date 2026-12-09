@@ -306,12 +306,19 @@ export function CopyButton({ text, label = "Copy status link" }: { text: string;
 
 /* ── Billing & warranty ────────────────────────────────────────────────── */
 
+export type BillingPart = { id: string; name: string; productCode: string | null; warrantyMonths: number | null };
+
 export function BillingForm({
   ticketId,
   values,
+  parts = [],
+  paidViaCounter = false,
 }: {
   ticketId: string;
-  values: { estimatedCost: string; finalAmount: string; advancePaid: string; warrantyMonths: number; warrantyNotes: string; expectedDelivery: string };
+  values: { estimatedCost: string; finalAmount: string; advancePaid: string; warrantyMonths: number; warrantyNotes: string; expectedDelivery: string; expectedDeliveryTime: string };
+  parts?: BillingPart[];
+  /** Payments were taken at the counter: the paid total is no longer typed in. */
+  paidViaCounter?: boolean;
 }) {
   return (
     <ActionForm action={updateBilling.bind(null, ticketId)} className="flex flex-col gap-3">
@@ -322,13 +329,18 @@ export function BillingForm({
         <Field label="Final amount (₹)">
           <Input name="finalAmount" inputMode="decimal" defaultValue={values.finalAmount} className="h-9 tabular-nums" />
         </Field>
-        <Field label="Advance paid (₹)">
-          <Input name="advancePaid" inputMode="decimal" defaultValue={values.advancePaid} className="h-9 tabular-nums" />
+        {!paidViaCounter && (
+          <Field label="Advance paid (₹)" className="col-span-2">
+            <Input name="advancePaid" inputMode="decimal" defaultValue={values.advancePaid} className="h-9 tabular-nums" />
+          </Field>
+        )}
+        <Field label="Expected delivery date">
+          <Input name="expectedDelivery" type="date" required defaultValue={values.expectedDelivery} className="h-9" />
         </Field>
-        <Field label="Expected delivery">
-          <Input name="expectedDelivery" type="date" defaultValue={values.expectedDelivery} className="h-9" />
+        <Field label="Time">
+          <Input name="expectedDeliveryTime" type="time" required step={900} defaultValue={values.expectedDeliveryTime || "18:00"} className="h-9" />
         </Field>
-        <Field label="Warranty">
+        <Field label="Job warranty">
           <Select name="warrantyMonths" defaultValue={String(values.warrantyMonths)} className="h-9">
             {WARRANTY_OPTIONS.map((m) => (
               <option key={m} value={m}>{m ? `${m} month${m === 1 ? "" : "s"}` : "No warranty"}</option>
@@ -339,6 +351,26 @@ export function BillingForm({
           <Input name="warrantyNotes" defaultValue={values.warrantyNotes} placeholder="e.g. Display only" className="h-9" />
         </Field>
       </div>
+      {parts.length > 0 && (
+        <div>
+          <p className="mb-1.5 text-[13px] font-medium text-ink-2">Warranty per part</p>
+          <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line">
+            {parts.map((p) => (
+              <li key={p.id} className="flex items-center justify-between gap-3 bg-surface px-3 py-1.5">
+                <span className="min-w-0 text-[13px]">
+                  <span className="block truncate">{p.name}</span>
+                  {p.productCode && <span className="block font-mono text-[11px] text-muted">{p.productCode}</span>}
+                </span>
+                <Select name={`partWarranty.${p.id}`} defaultValue={String(p.warrantyMonths ?? 0)} className="h-8 w-32 shrink-0 text-[13px]" aria-label={`Warranty for ${p.name}`}>
+                  {WARRANTY_OPTIONS.map((m) => (
+                    <option key={m} value={m}>{m ? `${m} mo` : "None"}</option>
+                  ))}
+                </Select>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <div className="flex justify-end">
         <SubmitButton size="sm" variant="secondary" pendingText="Saving…">Save</SubmitButton>
       </div>

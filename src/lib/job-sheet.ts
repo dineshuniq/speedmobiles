@@ -98,9 +98,35 @@ export const OPEN_STAGES: TicketStage[] = [
   "quality_check",
   "done",
 ];
-/** Stages a technician may move a job to. Handover/closing is Front Desk's job. */
-export const TECH_STAGES: TicketStage[] = OPEN_STAGES;
 export const ALL_STAGES: TicketStage[] = [...OPEN_STAGES, ...CLOSED_STAGES];
+
+/**
+ * Proof-gated technician workflow: from each stage, the only moves a technician may
+ * make (each needs an Action & Proof log entry). "Quality check" hands the job to the
+ * QA desk and locks it for the technician; only a QA approval can mark it Done.
+ */
+export const TECH_TRANSITIONS: Record<TicketStage, TicketStage[]> = {
+  received: ["diagnosing"],
+  diagnosing: ["awaiting_approval", "awaiting_parts", "in_repair"],
+  awaiting_approval: ["in_repair"],
+  awaiting_parts: ["in_repair"],
+  in_repair: ["awaiting_parts", "quality_check"],
+  quality_check: [],
+  done: [],
+  delivered: [],
+  returned: [],
+  cancelled: [],
+};
+
+/** Desk / manager / admin may set any stage except Done, which only QA approval grants. */
+export const DESK_STAGES: TicketStage[] = ALL_STAGES.filter((s) => s !== "done");
+
+/** Post-repair QA checklist: the intake checks again, plus the repair itself. */
+export const QA_CHECKS = [{ key: "repair_verified", label: "Reported problem fixed" }, ...PRE_REPAIR_CHECKS, { key: "cleaned", label: "Device cleaned, screws & trays in" }] as const;
+
+/** Cash counter notes (₹). Coins are entered as a total. */
+export const CASH_NOTES = [500, 200, 100, 50, 20, 10] as const;
+export const PAYMENT_MODE_LABEL = { upi: "UPI", cash: "Cash" } as const;
 
 /** Device password / pattern are erased this many days after the job closes. */
 export const CREDENTIAL_RETENTION_DAYS = 5;
@@ -119,11 +145,30 @@ export const formatJobSheetNo = (prefix: string, seq: number) => `${prefix}/${se
 export const jobSheetToSlug = (no: string) => no.replace("/", "-");
 
 /**
- * Accepts what a customer might type: "s1800002026/1767", "S1800002026-1767",
- * "S1800002026 1767". Returns canonical "S1800002026/1767" or null.
+ * Job ID [LOCATION_ID]-[MM]-[YYYY]-[SEQUENCE] → "TBM-12-2026-0007".
+ * Month and year are taken in IST; the sequence is zero-padded to 4 digits.
+ */
+export function formatJobId(locationCode: string, at: Date, seq: number) {
+  const [yyyy, mm] = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit" }).format(at).split("-");
+  return `${locationCode}-${mm}-${yyyy}-${String(seq).padStart(4, "0")}`;
+}
+
+/** Counter period for the Job ID sequence. */
+export function jobIdPeriod(reset: "monthly" | "yearly" | "never", at: Date) {
+  const ym = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit" }).format(at).slice(0, 7);
+  return reset === "monthly" ? ym : reset === "yearly" ? ym.slice(0, 4) : "all";
+}
+
+/**
+ * Accepts what a customer might type and returns the canonical number or null:
+ *  - Job ID: "tbm-12-2026-7", "TBM 12 2026 0007"  → "TBM-12-2026-0007"
+ *  - Legacy: "s1800002026/1767", "S1800002026-1767" → "S1800002026/1767"
  */
 export function parseJobSheetNo(input: string): string | null {
-  const m = input.trim().toUpperCase().match(/^([A-Z0-9]{2,20})\s*[/\-\s]\s*(\d{1,7})$/);
+  const s = input.trim().toUpperCase();
+  const j = s.match(/^([A-Z][A-Z0-9]{1,9})\s*[-/\s]\s*(\d{1,2})\s*[-/\s]\s*(\d{4})\s*[-/\s]\s*(\d{1,7})$/);
+  if (j) return `${j[1]}-${j[2].padStart(2, "0")}-${j[3]}-${j[4].padStart(4, "0")}`;
+  const m = s.match(/^([A-Z0-9]{2,20})\s*[/\-\s]\s*(\d{1,7})$/);
   return m ? formatJobSheetNo(m[1], Number(m[2])) : null;
 }
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { ActionForm, SubmitButton, useFieldErrors } from "@/components/ui/action-form";
-import { Field, Input, Textarea } from "@/components/ui/form";
+import { Field, Input, Select, Textarea } from "@/components/ui/form";
 import { DEFAULT_TERMS } from "@/lib/terms";
 import type { ActionState } from "@/server/actions/tickets";
 
@@ -17,6 +17,8 @@ export type BranchValues = {
   website?: string | null;
   mapUrl?: string | null;
   termsText?: string | null;
+  locationCode?: string | null;
+  jobIdReset?: "monthly" | "yearly" | "never";
   jobSheetPrefix?: string;
   jobSheetNextSeq?: number;
   invoicePrefix?: string | null;
@@ -66,7 +68,20 @@ function Inner({ v }: { v: BranchValues }) {
         </label>
       </Group>
 
-      <Group title="Numbering" description="Job sheet numbers print as PREFIX/NUMBER, e.g. S1800002026/1783. Continue from your paper book.">
+      <Group title="Job ID" description="New jobs are numbered LOCATION-MM-YYYY-SEQUENCE, e.g. TBM-12-2026-0007.">
+        <div className="grid gap-4 sm:grid-cols-2">
+          {f("locationCode", "Location ID", { required: true, maxLength: 10, className: "font-mono uppercase", placeholder: "TBM" }, "2–10 letters / digits, starting with a letter. Unique per branch.")}
+          <Field label="Sequence restarts" htmlFor="jobIdReset" error={e.jobIdReset}>
+            <Select id="jobIdReset" name="jobIdReset" defaultValue={v.jobIdReset ?? "monthly"}>
+              <option value="monthly">Every month (0001 each month)</option>
+              <option value="yearly">Every year</option>
+              <option value="never">Never (keeps counting)</option>
+            </Select>
+          </Field>
+        </div>
+      </Group>
+
+      <Group title="Legacy numbering" description="The old paper-book format PREFIX/NUMBER — used for invoices and as a fallback if a branch has no Location ID.">
         <div className="grid gap-4 sm:grid-cols-2">
           {f("jobSheetPrefix", "Job sheet prefix", { required: true, className: "font-mono uppercase", placeholder: "S1800002026" })}
           {f("jobSheetNextSeq", "Next job sheet number", { type: "number", min: 1, required: true, className: "font-mono" })}

@@ -4,11 +4,12 @@ import { useState } from "react";
 import { ScrollView, View } from "react-native";
 import { useToast } from "@/components/toast";
 import { Button, Chip, Input, Label, Row } from "@/components/ui";
-import { api, ApiError } from "@/lib/api";
+import { DevicePicker } from "@/components/device-picker";
+import { api, ApiError, type DeviceModel } from "@/lib/api";
 import { success } from "@/lib/haptics";
 import { C, S } from "@/lib/theme";
 
-const CATEGORIES = ["Screen", "Battery", "Charging port", "Camera", "Speaker / mic", "Back glass", "Housing / frame", "Board / IC", "Keyboard / trackpad", "Accessory", "Device", "Other"];
+const CATEGORIES = ["Display", "Battery", "Charging port", "Camera", "Speaker / mic", "Back glass", "Housing / frame", "Board / IC", "Keyboard / trackpad", "Accessory", "Device", "Other"];
 const GRADES = ["Original", "OEM", "High copy", "Refurbished"];
 
 /** Quick add: the essentials only; finer details live on the web admin. */
@@ -16,13 +17,14 @@ export default function NewInventoryItem() {
   const qc = useQueryClient();
   const toast = useToast();
   const branches = useQuery({ queryKey: ["branches-active"], queryFn: () => api<{ id: string; name: string }[]>("branches") });
-  const [f, setF] = useState({ kind: "component" as "component" | "device", name: "", category: "Screen", grade: "", brand: "", compatibleWith: "", costPrice: "", sellPrice: "", initialQuantity: "1", reorderLevel: "1", location: "", branchId: "" });
+  const [f, setF] = useState({ kind: "component" as "component" | "device", name: "", category: "Display", grade: "", brand: "", compatibleWith: "", costPrice: "", sellPrice: "", initialQuantity: "1", reorderLevel: "1", location: "", branchId: "", batchNo: "", supplier: "" });
+  const [device, setDevice] = useState<DeviceModel | null>(null);
   const [errors, setErrors] = useState<Record<string, string[] | undefined>>({});
   const branchId = f.branchId || branches.data?.[0]?.id || "";
   const set = (k: keyof typeof f) => (v: string) => setF((x) => ({ ...x, [k]: v }));
 
   const create = useMutation({
-    mutationFn: () => api<{ id: string }>("admin/inventory", { body: { ...f, branchId } }),
+    mutationFn: () => api<{ id: string }>("inventory", { body: { ...f, branchId, deviceModelId: device?.id ?? "" } }),
     onSuccess: (r) => {
       success();
       qc.invalidateQueries({ queryKey: ["inventory"] });
@@ -39,7 +41,7 @@ export default function NewInventoryItem() {
   return (
     <ScrollView style={{ backgroundColor: C.bg }} contentContainerStyle={{ padding: S.xl, gap: S.lg, paddingBottom: 60, maxWidth: 640, width: "100%", alignSelf: "center" }} keyboardShouldPersistTaps="handled">
       <Row gap={8}>
-        <Chip label="Component" icon="cpu" selected={f.kind === "component"} onPress={() => setF({ ...f, kind: "component", category: f.category === "Device" ? "Screen" : f.category })} />
+        <Chip label="Component" icon="cpu" selected={f.kind === "component"} onPress={() => setF({ ...f, kind: "component", category: f.category === "Device" ? "Display" : f.category })} />
         <Chip label="Device" icon="smartphone" selected={f.kind === "device"} onPress={() => setF({ ...f, kind: "device", category: "Device" })} />
       </Row>
       <Input label="Name" value={f.name} onChangeText={set("name")} placeholder={f.kind === "device" ? "iPhone 11 64GB (refurbished)" : "iPhone 13 display (OLED)"} error={errors.name?.[0]} />
@@ -49,7 +51,8 @@ export default function NewInventoryItem() {
           <Chip key={c} label={c} selected={f.category === c} onPress={() => set("category")(c)} />
         ))}
       </Row>
-      <Input label="Fits devices" value={f.compatibleWith} onChangeText={set("compatibleWith")} placeholder="iPhone 13, iPhone 13 Pro" />
+      <DevicePicker value={device} onChange={setDevice} />
+      <Input label="Also fits" value={f.compatibleWith} onChangeText={set("compatibleWith")} placeholder="iPhone 13, iPhone 13 Pro" />
       <Row gap={10}>
         <View style={{ flex: 1 }}>
           <Input label="Brand" value={f.brand} onChangeText={set("brand")} placeholder="Apple" />
@@ -80,13 +83,23 @@ export default function NewInventoryItem() {
           <Input label="Low alert at" value={f.reorderLevel} onChangeText={(v) => set("reorderLevel")(v.replace(/\D/g, ""))} keyboardType="number-pad" />
         </View>
       </Row>
+      {Number(f.initialQuantity) > 0 && (
+        <Row gap={10}>
+          <View style={{ flex: 1 }}>
+            <Input label="Batch no. *" value={f.batchNo} onChangeText={(v) => set("batchNo")(v.toUpperCase())} autoCapitalize="characters" error={errors.batchNo?.[0]} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Input label="Supplier" value={f.supplier} onChangeText={set("supplier")} />
+          </View>
+        </Row>
+      )}
       <Label>Branch</Label>
       <Row wrap gap={8}>
         {branches.data?.map((b) => (
           <Chip key={b.id} label={b.name} selected={branchId === b.id} onPress={() => set("branchId")(b.id)} />
         ))}
       </Row>
-      <Button title="Add to stock" icon="plus" size="lg" loading={create.isPending} disabled={f.name.trim().length < 2 || !branchId} onPress={() => create.mutate()} />
+      <Button title="Add to stock" icon="plus" size="lg" loading={create.isPending} disabled={f.name.trim().length < 2 || !branchId || (Number(f.initialQuantity) > 0 && !f.batchNo.trim())} onPress={() => create.mutate()} />
     </ScrollView>
   );
 }

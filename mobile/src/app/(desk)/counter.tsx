@@ -9,7 +9,7 @@ import { TicketCard } from "@/components/ticket-card";
 import { Button, Card, Empty, IconButton, Row, SectionTitle } from "@/components/ui";
 import { api, type TicketRow } from "@/lib/api";
 import { deviceTitle, firstName, telUrl, timeAgo, whatsappUrl } from "@/lib/format";
-import { confirm, useHome, useMoveStage } from "@/lib/hooks";
+import { useHome } from "@/lib/hooks";
 import { useSession } from "@/lib/session";
 import { C, R, S, T } from "@/lib/theme";
 
@@ -27,7 +27,6 @@ type Counter = {
 export default function CounterScreen() {
   const { me } = useSession();
   const { data, refetch, isRefetching } = useHome<Counter>();
-  const move = useMoveStage();
   const [q, setQ] = useState("");
   const dq = useDebounced(q.trim());
   const digits = dq.replace(/\D/g, "");
@@ -93,12 +92,10 @@ export default function CounterScreen() {
                       </Row>
                     </Row>
                     <Button
-                      title="Hand over · mark Delivered"
+                      title="Collect payment & hand over"
                       icon="check-circle"
                       variant="success"
-                      onPress={async () => {
-                        if (await confirm("Hand over this device?", `${deviceTitle(t)} to ${t.customerName}. Collect any balance first.`, "Delivered")) move(t, "delivered");
-                      }}
+                      onPress={() => router.push(`/ticket/${t.id}`)}
                     />
                   </Card>
                 ))}
