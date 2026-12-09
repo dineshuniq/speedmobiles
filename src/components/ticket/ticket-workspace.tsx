@@ -2,21 +2,30 @@ import Link from "next/link";
 import {
   ArrowRightLeft,
   AtSign,
+  BadgeCheck,
   CircleDot,
+  ClipboardCheck,
   Eye,
   FilePlus2,
   IndianRupee,
   KeyRound,
+  Lock,
   MessageSquareText,
   Pencil,
   Printer,
+  ShieldX,
+  Tag,
   UserRound,
+  Wallet,
+  Wrench,
 } from "lucide-react";
 import { ButtonLink } from "@/components/ui/button";
 import { Card, CardHeader, DL } from "@/components/ui/card";
 import { Pill, PublicStatusPill, StagePill } from "@/components/ui/status";
-import { PUBLIC_STATUS_LABEL, SERVICE_TYPE_LABEL, STAGE_TO_PUBLIC, jobSheetToSlug } from "@/lib/job-sheet";
-import { cn, fmtDate, fmtDateTime, fmtDay, formatINR, paiseToRupeesInput, timeAgo, toDateInput } from "@/lib/utils";
+import { PUBLIC_STATUS_LABEL, SERVICE_TYPE_LABEL, STAGE_LABEL, STAGE_TO_PUBLIC, jobSheetToSlug } from "@/lib/job-sheet";
+import { PAYMENT_MODE_LABEL } from "@/lib/job-sheet";
+import { ROLE_LABEL } from "@/lib/permissions";
+import { cn, fmtDate, fmtDateTime, formatINR, paiseToRupeesInput, timeAgo, toDateInput, toTimeInput } from "@/lib/utils";
 import type { Actor, TicketCaps } from "@/server/access";
 import type { TechOption, TicketDetail } from "@/server/queries/tickets";
 import {
@@ -30,6 +39,7 @@ import {
   StageControl,
 } from "./controls";
 import { PartsPicker, type PickerItem } from "./parts-picker";
+import { PaymentPanel, QaPanel, WorkLogControl } from "./workflow";
 
 export function TicketWorkspace({
   t,
@@ -66,6 +76,17 @@ export function TicketWorkspace({
               {t.branch.name} · {SERVICE_TYPE_LABEL[t.serviceType]} · Received {fmtDateTime(t.receivedAt)}
             </p>
             <h1 className="mt-1 font-mono text-[28px] font-semibold tracking-[-0.02em]">{t.jobSheetNo}</h1>
+            <p className="mt-1.5 flex items-center gap-1.5 text-[14px]">
+              <Wrench className="size-4 text-muted" />
+              {t.assignedTechnician ? (
+                <>
+                  <span className="text-muted">Technician</span>
+                  <span className="font-semibold">{t.assignedTechnician.name}</span>
+                </>
+              ) : (
+                <span className="text-muted">No technician assigned yet</span>
+              )}
+            </p>
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <StagePill stage={t.stage} />
               <span className="text-[12px] text-subtle">Customer sees</span>
@@ -82,6 +103,11 @@ export function TicketWorkspace({
             {caps.editIntake && (
               <ButtonLink href={`/desk/tickets/${t.id}/edit`} variant="secondary">
                 <Pencil className="size-4" /> Edit
+              </ButtonLink>
+            )}
+            {caps.print && (
+              <ButtonLink href={`/print/label/${t.id}`} target="_blank" variant="secondary">
+                <Tag className="size-4" /> Print label
               </ButtonLink>
             )}
             {caps.print && (
@@ -108,8 +134,9 @@ export function TicketWorkspace({
                 items={[
                   ["Serial / IMEI", t.serialNumber ? <span className="font-mono">{t.serialNumber}</span> : "Nil"],
                   ["Condition", t.condition],
-                  ["Expected by", t.expectedDeliveryAt ? fmtDay(t.expectedDeliveryAt) : null],
-                  ["Created by", t.createdBy?.name],
+                  ["Expected by", t.expectedDeliveryAt ? fmtDateTime(t.expectedDeliveryAt) : null],
+                  ["Created by", t.createdBy ? `${t.createdBy.name} (${ROLE_LABEL[t.createdBy.role as keyof typeof ROLE_LABEL] ?? t.createdBy.role})` : null],
+                  ["QA passed", t.qaCompletedAt ? `${t.qaCompletedBy?.name ?? "—"} · ${fmtDateTime(t.qaCompletedAt)}` : null],
                 ]}
               />
             </div>
@@ -136,6 +163,27 @@ export function TicketWorkspace({
             </ul>
           </Card>
 
+          {t.workLogs.length > 0 && (
+            <Card>
+              <CardHeader title="Work log" description="Action & proof recorded by the technician at every step." />
+              <ul className="divide-y divide-line/80 border-t border-line/80">
+                {t.workLogs.map((w) => (
+                  <li key={w.id} className="px-6 py-4">
+                    <div className="flex flex-wrap items-baseline justify-between gap-2 text-[13px]">
+                      <span className="font-medium">{w.action}</span>
+                      <span className="text-subtle tabular-nums">{fmtDateTime(w.createdAt)}</span>
+                    </div>
+                    <p className="mt-1 whitespace-pre-wrap text-[14px] text-ink-2">{w.proof}</p>
+                    <p className="mt-1 text-[12px] text-muted">
+                      {w.author?.name ?? "—"}
+                      {w.fromStage && w.toStage && w.fromStage !== w.toStage ? ` · ${STAGE_LABEL[w.fromStage]} → ${STAGE_LABEL[w.toStage]}` : ""}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
+
           <Card>
             <CardHeader title="Remarks & activity" description="Internal unless marked as shown to the customer." />
             {caps.remark && (
@@ -149,11 +197,57 @@ export function TicketWorkspace({
 
         {/* Side column */}
         <div className="flex flex-col gap-6">
+          {caps.qaLocked && !caps.qa && (
+            <div className="flex items-start gap-3 rounded-2xl border border-info/20 bg-info-soft px-5 py-4 text-[14px] text-info">
+              <Lock className="mt-0.5 size-4 shrink-0" />
+              <span>At the QA desk. Editing is locked until the front desk or branch manager approves or sends it back.</span>
+            </div>
+          )}
+
+          {caps.qa && (
+            <Card>
+              <CardHeader title={<span className="inline-flex items-center gap-2"><ClipboardCheck className="size-4 text-accent" /> Quality check</span>} />
+              <div className="px-6 pb-6">
+                <QaPanel ticketId={t.id} techName={t.assignedTechnician?.name ?? null} />
+              </div>
+            </Card>
+          )}
+
           {caps.stages.length > 0 && (
             <Card>
-              <CardHeader title="Status" description={`Customer sees “${PUBLIC_STATUS_LABEL[pub]}”.`} />
+              <CardHeader
+                title={caps.proofRequired ? "Update progress" : "Status"}
+                description={caps.proofRequired ? "Log what you did and the proof before moving the job on." : `Customer sees “${PUBLIC_STATUS_LABEL[pub]}”.`}
+              />
               <div className="px-6 pb-6">
-                <StageControl ticketId={t.id} current={t.stage} stages={caps.stages} />
+                {caps.proofRequired ? (
+                  <WorkLogControl ticketId={t.id} current={t.stage} stages={caps.stages} stock={stock} />
+                ) : (
+                  <StageControl ticketId={t.id} current={t.stage} stages={caps.stages} />
+                )}
+              </div>
+            </Card>
+          )}
+
+          {caps.payment && (
+            <Card>
+              <CardHeader title={<span className="inline-flex items-center gap-2"><Wallet className="size-4 text-accent" /> Payment</span>} />
+              <div className="px-6 pb-6">
+                <PaymentPanel ticketId={t.id} due={Math.max(0, balance)} />
+                {t.payments.length > 0 && (
+                  <ul className="mt-4 divide-y divide-line border-t border-line text-[13px]">
+                    {t.payments.map((p) => (
+                      <li key={p.id} className="flex items-center justify-between gap-3 py-2">
+                        <span className="min-w-0">
+                          <span className="font-medium">{PAYMENT_MODE_LABEL[p.mode]}</span>
+                          {p.reference && <span className="ml-1.5 font-mono text-[12px] text-muted">{p.reference}</span>}
+                          <span className="block text-[11px] text-subtle">{p.receivedBy?.name ?? "—"} · {fmtDateTime(p.createdAt)}</span>
+                        </span>
+                        <span className="font-semibold tabular-nums">{formatINR(p.amount, { decimals: true })}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
             </Card>
           )}
@@ -228,7 +322,10 @@ export function TicketWorkspace({
                     warrantyMonths: t.warrantyMonths ?? 0,
                     warrantyNotes: t.warrantyNotes ?? "",
                     expectedDelivery: toDateInput(t.expectedDeliveryAt),
+                    expectedDeliveryTime: toTimeInput(t.expectedDeliveryAt),
                   }}
+                  parts={t.parts.map((p) => ({ id: p.id, name: p.name, productCode: p.stockUnit?.productCode ?? null, warrantyMonths: p.warrantyMonths }))}
+                  paidViaCounter={t.payments.length > 0}
                 />
               ) : (
                 <DL
@@ -260,7 +357,17 @@ export function TicketWorkspace({
                           {p.name}
                           {p.quantity > 1 && <span className="text-muted"> × {p.quantity}</span>}
                         </span>
-                        {p.inventoryItemId && <span className="block text-[11px] font-medium text-ok">From stock</span>}
+                        {p.inventoryItemId && (
+                          <span className="block text-[11px] text-muted">
+                            <span className="font-medium text-ok">From stock</span>
+                            {p.stockUnit && <span className="font-mono"> · {p.stockUnit.productCode} · batch {p.stockUnit.batchNo}</span>}
+                          </span>
+                        )}
+                        {p.warrantyMonths ? (
+                          <span className="block text-[11px] text-muted">
+                            Warranty {p.warrantyMonths} mo{p.warrantyExpiresAt ? ` · until ${fmtDate(p.warrantyExpiresAt)}` : ""}
+                          </span>
+                        ) : null}
                       </span>
                       <span className="flex items-center gap-1">
                         <span className="tabular-nums text-muted">{p.unitPrice != null ? formatINR(p.unitPrice * p.quantity) : ""}</span>
@@ -270,7 +377,9 @@ export function TicketWorkspace({
                   ))}
                 </ul>
               )}
-              {caps.parts ? (
+              {caps.parts && caps.proofRequired ? (
+                <p className="text-[12px] text-muted">Parts from stock are fitted through the work log in “Update progress”.</p>
+              ) : caps.parts ? (
                 <PartsPicker ticketId={t.id} items={stock} device={`${t.deviceType === "Phone" ? t.brand : t.deviceType} ${t.model}`} />
               ) : (
                 !t.parts.length && <p className="text-[13px] text-muted">None recorded.</p>
@@ -291,24 +400,42 @@ const EVENT_ICON = {
   tag: AtSign,
   estimate_change: IndianRupee,
   credential_viewed: KeyRound,
+  work_log: Wrench,
+  qa_requested: ClipboardCheck,
+  qa_approved: BadgeCheck,
+  qa_rejected: ShieldX,
+  payment: Wallet,
 } as const;
 
+const EVENT_TONE: Partial<Record<keyof typeof EVENT_ICON, string>> = {
+  remark: "bg-ink text-white",
+  qa_approved: "bg-ok-soft text-ok",
+  qa_rejected: "bg-bad-soft text-bad",
+  payment: "bg-ok-soft text-ok",
+  qa_requested: "bg-info-soft text-info",
+};
+
+/** Vertical lifecycle timeline, oldest first, with exact timestamps and who did what. */
 function Timeline({ t }: { t: TicketDetail }) {
+  const events = [...t.events].reverse();
   return (
     <ol className="px-6 py-5">
-      {t.events.map((e, i) => {
+      {events.map((e, i) => {
         const Icon = e.type === "tag" && e.body?.startsWith("Handoff") ? ArrowRightLeft : EVENT_ICON[e.type];
         const isRemark = e.type === "remark";
         return (
           <li key={e.id} className="relative flex gap-4 pb-5 last:pb-0">
-            {i < t.events.length - 1 && <span aria-hidden className="absolute top-8 bottom-0 left-[13px] w-px bg-line" />}
-            <span className={cn("grid size-7 shrink-0 place-items-center rounded-full", isRemark ? "bg-ink text-white" : "bg-canvas text-muted")}>
+            {i < events.length - 1 && <span aria-hidden className="absolute top-8 bottom-0 left-[13px] w-px bg-line" />}
+            <span className={cn("grid size-7 shrink-0 place-items-center rounded-full", EVENT_TONE[e.type] ?? "bg-canvas text-muted")}>
               <Icon className="size-3.5" />
             </span>
             <div className="min-w-0 flex-1 pt-0.5">
               <div className="flex flex-wrap items-baseline gap-x-2 text-[13px]">
                 <span className="font-medium">{e.author?.name ?? "System"}</span>
-                <span className="text-subtle">{timeAgo(e.createdAt)}</span>
+                {e.author?.role && <span className="text-[12px] text-muted">{ROLE_LABEL[e.author.role as keyof typeof ROLE_LABEL] ?? e.author.role}</span>}
+                <time dateTime={e.createdAt.toISOString()} className="tabular-nums text-subtle" title={timeAgo(e.createdAt)}>
+                  {fmtDateTime(e.createdAt)}
+                </time>
                 {e.visibility === "customer" && <Pill tone="ok" className="h-5 px-2 text-[11px]">Visible to customer</Pill>}
               </div>
               <p className={cn("mt-0.5 whitespace-pre-wrap text-[14px] leading-relaxed", isRemark ? "text-ink" : "text-ink-2")}>{e.body}</p>

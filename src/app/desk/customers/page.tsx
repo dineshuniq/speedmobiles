@@ -7,12 +7,13 @@ import { FilterToggle, LiveFilters, LiveSearch } from "@/components/ui/live-filt
 import { Pill } from "@/components/ui/status";
 import { fmtDate, initials } from "@/lib/utils";
 import { getActor } from "@/server/access";
+import { DESK_ROLES } from "@/lib/permissions";
 import { listCustomers } from "@/server/queries/customers";
 
 export const metadata: Metadata = { title: "Customers" };
 
 export default async function CustomersPage({ searchParams }: PageProps<"/desk/customers">) {
-  await getActor("front_desk", "admin");
+  await getActor(...DESK_ROLES);
   const sp = await searchParams;
   const q = typeof sp.q === "string" ? sp.q : "";
   const openOnly = sp.open === "1";

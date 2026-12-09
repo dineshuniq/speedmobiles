@@ -3,12 +3,13 @@ import { IntakeForm } from "@/components/desk/intake-form";
 import { PageHeader } from "@/components/ui/card";
 import { createTicket } from "@/server/actions/tickets";
 import { getActor } from "@/server/access";
+import { DESK_ROLES } from "@/lib/permissions";
 import { intakeOptions } from "@/server/queries/intake";
 
 export const metadata: Metadata = { title: "New job sheet" };
 
 export default async function NewTicketPage({ searchParams }: PageProps<"/desk/tickets/new">) {
-  const actor = await getActor("front_desk", "admin");
+  const actor = await getActor(...DESK_ROLES);
   const opts = await intakeOptions(actor);
   const sp = await searchParams;
 

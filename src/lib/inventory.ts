@@ -1,7 +1,7 @@
 /** Inventory constants shared by web forms, server and API (pure module). */
 
 export const INVENTORY_CATEGORIES = [
-  "Screen",
+  "Display",
   "Battery",
   "Charging port",
   "Camera",
@@ -43,3 +43,23 @@ export function fitScore(
   if (item.brand && item.brand.toLowerCase() === device.brand.toLowerCase()) return 1;
   return 0;
 }
+export const IMPORT_COLUMNS = [
+  "category",
+  "brand",
+  "device",
+  "model",
+  "name",
+  "grade",
+  "sku",
+  "location",
+  "cost_price",
+  "sell_price",
+  "reorder_level",
+  "quantity",
+  "batch_no",
+  "product_codes",
+  "supplier",
+  "purchase_date",
+  "warranty_months",
+  "branch",
+] as const;

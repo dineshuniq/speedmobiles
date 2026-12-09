@@ -5,20 +5,17 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/db";
-import { branches, customers, ticketEvents, ticketParts, ticketTags, tickets, users } from "@/db/schema";
-import {
-  ALL_STAGES,
-  CLOSED_STAGES,
-  STAGE_LABEL,
-  WARRANTY_OPTIONS,
-  normalizeMobile,
-  type TicketStage,
-} from "@/lib/job-sheet";
+import { branches, customers, payments, ticketEvents, ticketParts, ticketTags, tickets } from "@/db/schema";
+import { WARRANTY_OPTIONS, normalizeMobile, type TicketStage } from "@/lib/job-sheet";
+import { DESK_ROLES } from "@/lib/permissions";
 import { decryptSecret, encryptSecret } from "@/lib/secrets";
-import { formatINR, fromDateInput, rupeesToPaise } from "@/lib/utils";
+import { formatINR, rupeesToPaise } from "@/lib/utils";
 import { authorizeTicket, getActor } from "../access";
+import { findOrCreateDeviceModel, searchDeviceModels } from "../services/devices";
 import { returnPartToStock } from "../services/inventory";
-import { claimTicketCore, createTicketCore, parseChecklist, readIntake, upsertCustomer } from "../services/tickets";
+import { markNotificationsRead, notify } from "../services/notifications";
+import { claimTicketCore, createTicketCore, deliveryAt, parseChecklist, readIntake, techWorksAt, upsertCustomer } from "../services/tickets";
+import { collectPaymentCore, moveStageCore, qaDecisionCore, setPartWarrantiesCore, type Result } from "../services/workflow";
 
 export type ActionState = { ok: boolean; message?: string; errors?: Record<string, string[] | undefined> } | null;
 
@@ -39,12 +36,15 @@ async function guard<T>(fn: () => Promise<T>): Promise<T | ActionState> {
   }
 }
 
+const fromResult = (r: Result): ActionState => ({ ok: r.ok, message: r.message, errors: r.errors });
+const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
+
 /* ────────────────────────────────────────────────────────────────────────────
  * Customer lookup at the counter
  * ──────────────────────────────────────────────────────────────────────────── */
 
 export async function findCustomerByMobile(mobileInput: string) {
-  await getActor("front_desk", "admin");
+  await getActor(...DESK_ROLES);
   const mobile = normalizeMobile(mobileInput);
   if (mobile.length !== 10) return null;
   const c = await db.query.customers.findFirst({
@@ -57,6 +57,7 @@ export async function findCustomerByMobile(mobileInput: string) {
       brand: tickets.brand,
       deviceType: tickets.deviceType,
       model: tickets.model,
+      deviceModelId: tickets.deviceModelId,
       serialNumber: tickets.serialNumber,
       productConfiguration: tickets.productConfiguration,
     })
@@ -67,29 +68,36 @@ export async function findCustomerByMobile(mobileInput: string) {
   return { ...c, ticketCount: n, devices: recent };
 }
 
+/** Device catalogue autocomplete for intake and inventory. */
+export async function findDevices(q: string) {
+  await getActor(...DESK_ROLES, "technician");
+  return searchDeviceModels(q, 10);
+}
+
 /* ────────────────────────────────────────────────────────────────────────────
  * Intake
  * ──────────────────────────────────────────────────────────────────────────── */
 
 export async function createTicket(_prev: ActionState, form: FormData): Promise<ActionState> {
-  const actor = await getActor("front_desk", "admin");
+  const actor = await getActor(...DESK_ROLES);
   const r = await createTicketCore(actor, form);
   if (!r.ok) return r;
   refresh();
-  redirect(r.intent === "print" ? `/print/${r.id}?auto=1` : `/desk/tickets/${r.id}`);
+  redirect(r.intent === "print" ? `/print/${r.id}?auto=1` : r.intent === "label" ? `/print/label/${r.id}?auto=1` : `/desk/tickets/${r.id}`);
 }
 
 export async function updateIntake(ticketId: string, _prev: ActionState, form: FormData): Promise<ActionState> {
-  const actor = await getActor("front_desk", "admin");
+  const actor = await getActor(...DESK_ROLES);
   const res = await guard(async () => {
     await authorizeTicket(actor, ticketId, "editIntake");
     const parsed = readIntake(form);
     if (!parsed.success) return fail("Please fix the highlighted fields.", z.flattenError(parsed.error).fieldErrors);
     const d = parsed.data;
     const current = await db.query.tickets.findFirst({ where: eq(tickets.id, ticketId), columns: { branchId: true } });
-    d.branchId = current!.branchId; // branch (and job sheet number) are fixed once issued
+    d.branchId = current!.branchId; // branch (and job number) are fixed once issued
 
     await db.transaction(async (tx) => {
+      const device = await findOrCreateDeviceModel(tx, actor, { id: d.deviceModelId, brand: d.brand, deviceType: d.deviceType, model: d.model });
       const customerId = await upsertCustomer(tx, d, actor);
       const creds =
         d.credentialsAction === "clear"
@@ -105,15 +113,16 @@ export async function updateIntake(ticketId: string, _prev: ActionState, form: F
         .set({
           customerId,
           serviceType: d.serviceType,
-          brand: d.brand,
-          deviceType: d.deviceType,
-          model: d.model,
+          deviceModelId: device.id,
+          brand: device.brand,
+          deviceType: device.deviceType,
+          model: device.model,
           serialNumber: d.serialNumber,
           productConfiguration: d.productConfiguration,
           condition: d.condition,
           problemReported: d.problemReported,
           preRepairChecklist: parseChecklist(d.checklist),
-          expectedDeliveryAt: fromDateInput(d.expectedDelivery),
+          expectedDeliveryAt: deliveryAt(d.expectedDelivery, d.expectedDeliveryTime),
           estimatedCost: rupeesToPaise(d.estimatedCost),
           advancePaid: rupeesToPaise(d.advancePaid) ?? 0,
           ...creds,
@@ -129,80 +138,76 @@ export async function updateIntake(ticketId: string, _prev: ActionState, form: F
 }
 
 /* ────────────────────────────────────────────────────────────────────────────
- * Workflow
+ * Workflow: proof-gated moves, QA desk, payment
  * ──────────────────────────────────────────────────────────────────────────── */
 
-function addMonths(d: Date, m: number) {
-  const r = new Date(d);
-  r.setMonth(r.getMonth() + m);
-  return r;
+function readWorkLog(form: FormData) {
+  const action = str(form, "logAction");
+  const proof = str(form, "logProof");
+  const itemId = str(form, "logItemId");
+  const productCode = str(form, "logProductCode");
+  return action || proof || itemId ? { action, proof, itemId, productCode } : null;
 }
 
+/** Move a job to a stage (or just log work / add a note). */
 export async function setStage(ticketId: string, _prev: ActionState, form: FormData): Promise<ActionState> {
   const actor = await getActor();
   const res = await guard(async () => {
-    const { ticket, caps } = await authorizeTicket(actor, ticketId, "view");
-    const to = String(form.get("stage")) as TicketStage;
-    const note = String(form.get("note") ?? "").trim();
-    const showCustomer = form.get("showCustomer") === "on";
-    if (!ALL_STAGES.includes(to)) return fail("Unknown stage.");
-    if (!caps.stages.includes(to)) return fail("You can't move this job to that stage.");
-    if (to === ticket.stage && !note) return fail("Pick a different stage or add a note.");
-
-    const now = new Date();
-    const full = await db.query.tickets.findFirst({ where: eq(tickets.id, ticketId), columns: { warrantyMonths: true, doneAt: true } });
-    const patch: Partial<typeof tickets.$inferInsert> = { stage: to };
-    const closing = CLOSED_STAGES.includes(to);
-    if (to === "done") patch.doneAt = full?.doneAt ?? now;
-    if (!["done", ...CLOSED_STAGES].includes(to)) patch.doneAt = null;
-    if (closing) patch.closedAt = now;
-    else patch.closedAt = null;
-    if (to === "delivered") {
-      patch.deliveredAt = now;
-      patch.warrantyExpiresAt = full?.warrantyMonths ? addMonths(now, full.warrantyMonths) : null;
-    } else {
-      patch.deliveredAt = null;
-      patch.warrantyExpiresAt = null;
-    }
-
-    await db.transaction(async (tx) => {
-      await tx.update(tickets).set(patch).where(eq(tickets.id, ticketId));
-      if (to !== ticket.stage) {
-        await tx.insert(ticketEvents).values({
-          ticketId,
-          type: "stage_change",
-          fromStage: ticket.stage,
-          toStage: to,
-          body: `${STAGE_LABEL[ticket.stage]} → ${STAGE_LABEL[to]}`,
-          authorId: actor.id,
-        });
-      }
-      if (note) {
-        await tx.insert(ticketEvents).values({
-          ticketId,
-          type: "remark",
-          visibility: showCustomer ? "customer" : "internal",
-          body: note,
-          authorId: actor.id,
-        });
-      }
-    });
-    return done(`Moved to ${STAGE_LABEL[to]}.`);
+    const to = str(form, "stage") as TicketStage;
+    return fromResult(
+      await moveStageCore(actor, ticketId, {
+        to: to || null,
+        note: str(form, "note"),
+        showCustomer: form.get("showCustomer") === "on",
+        workLog: readWorkLog(form),
+      }),
+    );
   });
   refresh();
   return res as ActionState;
 }
 
+export async function decideQa(ticketId: string, _prev: ActionState, form: FormData): Promise<ActionState> {
+  const actor = await getActor(...DESK_ROLES);
+  const res = await guard(async () =>
+    fromResult(
+      await qaDecisionCore(actor, ticketId, {
+        result: form.get("result") === "approved" ? "approved" : "rejected",
+        checklist: str(form, "checklist") || "[]",
+        reason: str(form, "reason"),
+      }),
+    ),
+  );
+  refresh();
+  return res as ActionState;
+}
+
+export async function collectPayment(ticketId: string, _prev: ActionState, form: FormData): Promise<ActionState> {
+  const actor = await getActor(...DESK_ROLES);
+  const notes: Record<string, number> = {};
+  for (const [k, v] of form.entries()) if (k.startsWith("note_")) notes[k.slice(5)] = Number(v) || 0;
+  const res = await guard(async () =>
+    fromResult(
+      await collectPaymentCore(actor, ticketId, {
+        mode: form.get("mode") === "cash" ? "cash" : form.get("mode") === "upi" ? "upi" : (null as unknown as "upi"),
+        reference: str(form, "reference"),
+        notes,
+        coins: Number(str(form, "coins") || 0),
+      }),
+    ),
+  );
+  refresh();
+  return res as ActionState;
+}
+
 export async function assignTechnician(ticketId: string, _prev: ActionState, form: FormData): Promise<ActionState> {
-  const actor = await getActor("front_desk", "admin");
+  const actor = await getActor(...DESK_ROLES);
   const res = await guard(async () => {
     const { ticket } = await authorizeTicket(actor, ticketId, "assign");
     const techId = String(form.get("technicianId") ?? "") || null;
     if (techId === ticket.assignedTechnicianId) return done("No change.");
-    const tech = techId
-      ? await db.query.users.findFirst({ where: and(eq(users.id, techId), eq(users.role, "technician")), columns: { id: true, name: true } })
-      : null;
-    if (techId && !tech) return fail("Technician not found.");
+    const tech = techId ? await techWorksAt(techId, ticket.branchId) : null;
+    if (techId && !tech) return fail("That technician isn’t assigned to this job’s branch.");
     await db.transaction(async (tx) => {
       await tx.update(tickets).set({ assignedTechnicianId: techId }).where(eq(tickets.id, ticketId));
       await tx.insert(ticketEvents).values({
@@ -211,6 +216,7 @@ export async function assignTechnician(ticketId: string, _prev: ActionState, for
         body: tech ? `Assigned to ${tech.name}` : "Unassigned",
         authorId: actor.id,
       });
+      if (tech) await notify(tx, [tech.id], { ticketId, kind: "assigned", title: `Assigned: ${ticket.jobSheetNo}`, body: `${actor.name} assigned this job to you.` });
     });
     return done(tech ? `Assigned to ${tech.name}.` : "Unassigned.");
   });
@@ -227,23 +233,32 @@ export async function claimTicket(ticketId: string): Promise<void> {
 }
 
 export async function updateBilling(ticketId: string, _prev: ActionState, form: FormData): Promise<ActionState> {
-  const actor = await getActor("front_desk", "admin");
+  const actor = await getActor(...DESK_ROLES);
   const res = await guard(async () => {
     await authorizeTicket(actor, ticketId, "billing");
-    const before = await db.query.tickets.findFirst({ where: eq(tickets.id, ticketId) });
+    const before = (await db.query.tickets.findFirst({ where: eq(tickets.id, ticketId) }))!;
     const months = Number(form.get("warrantyMonths") ?? 0);
     if (!WARRANTY_OPTIONS.includes(months as (typeof WARRANTY_OPTIONS)[number])) return fail("Invalid warranty.");
     const estimatedCost = rupeesToPaise(form.get("estimatedCost"));
     const finalAmount = rupeesToPaise(form.get("finalAmount"));
-    const advancePaid = rupeesToPaise(form.get("advancePaid")) ?? 0;
+    // Once payments are recorded through the counter, the paid total is owned by them.
+    const hasPayments = !!(await db.query.payments.findFirst({ where: eq(payments.ticketId, ticketId), columns: { id: true } }));
+    const advancePaid = form.has("advancePaid") && !hasPayments ? (rupeesToPaise(form.get("advancePaid")) ?? 0) : before.advancePaid;
     const warrantyNotes = String(form.get("warrantyNotes") ?? "").trim() || null;
-    const expectedDeliveryAt = fromDateInput(form.get("expectedDelivery"));
+    const date = str(form, "expectedDelivery");
+    const time = str(form, "expectedDeliveryTime") || "18:00";
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time)) return fail("Pick the expected delivery date and time.", { expectedDelivery: ["Required."] });
+    const expectedDeliveryAt = deliveryAt(date, time);
+
+    const partWarranty: Record<string, number> = {};
+    for (const [k, v] of form.entries()) if (k.startsWith("partWarranty.")) partWarranty[k.slice(13)] = Number(v);
 
     const changes: string[] = [];
-    if (before!.estimatedCost !== estimatedCost) changes.push(`Estimate ${formatINR(before!.estimatedCost)} → ${formatINR(estimatedCost)}`);
-    if (before!.finalAmount !== finalAmount) changes.push(`Final amount ${formatINR(finalAmount)}`);
-    if (before!.advancePaid !== advancePaid) changes.push(`Advance ${formatINR(advancePaid)}`);
-    if ((before!.warrantyMonths ?? 0) !== months) changes.push(months ? `Warranty ${months} months` : "No warranty");
+    if (before.estimatedCost !== estimatedCost) changes.push(`Estimate ${formatINR(before.estimatedCost)} → ${formatINR(estimatedCost)}`);
+    if (before.finalAmount !== finalAmount) changes.push(`Final amount ${formatINR(finalAmount)}`);
+    if (before.advancePaid !== advancePaid) changes.push(`Paid ${formatINR(advancePaid)}`);
+    if ((before.warrantyMonths ?? 0) !== months) changes.push(months ? `Warranty ${months} months` : "No warranty");
+    if (before.expectedDeliveryAt?.getTime() !== expectedDeliveryAt.getTime()) changes.push("Expected delivery changed");
 
     await db.transaction(async (tx) => {
       await tx
@@ -255,13 +270,14 @@ export async function updateBilling(ticketId: string, _prev: ActionState, form: 
           warrantyMonths: months || null,
           warrantyNotes,
           expectedDeliveryAt,
-          ...(before!.deliveredAt && { warrantyExpiresAt: months ? addMonths(before!.deliveredAt, months) : null }),
+          ...(before.deliveredAt && { warrantyExpiresAt: months ? new Date(new Date(before.deliveredAt).setMonth(before.deliveredAt.getMonth() + months)) : null }),
         })
         .where(eq(tickets.id, ticketId));
       if (changes.length) {
         await tx.insert(ticketEvents).values({ ticketId, type: "estimate_change", body: changes.join(" · "), authorId: actor.id });
       }
     });
+    await setPartWarrantiesCore(actor, ticketId, partWarranty);
     return done("Saved.");
   });
   refresh();
@@ -269,7 +285,7 @@ export async function updateBilling(ticketId: string, _prev: ActionState, form: 
 }
 
 export async function issueInvoice(ticketId: string): Promise<ActionState> {
-  const actor = await getActor("front_desk", "admin");
+  const actor = await getActor(...DESK_ROLES);
   const res = await guard(async () => {
     const { ticket } = await authorizeTicket(actor, ticketId, "billing");
     const current = await db.query.tickets.findFirst({ where: eq(tickets.id, ticketId), columns: { invoiceNo: true } });
@@ -316,7 +332,7 @@ export async function removePart(ticketId: string, partId: string): Promise<void
     const [part] = await tx
       .delete(ticketParts)
       .where(and(eq(ticketParts.id, partId), eq(ticketParts.ticketId, ticketId)))
-      .returning({ inventoryItemId: ticketParts.inventoryItemId, quantity: ticketParts.quantity, ticketId: ticketParts.ticketId });
+      .returning({ inventoryItemId: ticketParts.inventoryItemId, stockUnitId: ticketParts.stockUnitId, quantity: ticketParts.quantity, ticketId: ticketParts.ticketId });
     if (part) await returnPartToStock(tx, part, actor); // stocked parts go back on the shelf
   });
   refresh();
@@ -386,6 +402,16 @@ export async function acknowledgeTag(tagId: string, accept: boolean): Promise<vo
       }
     }
   });
+  refresh();
+}
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * Notifications
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+export async function markRead(ids?: string[]): Promise<void> {
+  const actor = await getActor();
+  await markNotificationsRead(actor.id, ids);
   refresh();
 }
 

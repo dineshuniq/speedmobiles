@@ -1,6 +1,6 @@
 "use client";
 
-import { LockKeyhole, Printer, UserRoundCheck } from "lucide-react";
+import { LockKeyhole, Printer, Tag, UserRoundCheck } from "lucide-react";
 import { useState, useTransition } from "react";
 import { ActionForm, SubmitButton, useActionResult, useFieldErrors } from "@/components/ui/action-form";
 import { Field, FormMessage, Input, Select, Textarea } from "@/components/ui/form";
@@ -15,6 +15,7 @@ import {
 import { cn } from "@/lib/utils";
 import { findCustomerByMobile, type ActionState } from "@/server/actions/tickets";
 import { ChecklistInput } from "./checklist-input";
+import { DevicePicker } from "./device-picker";
 import { PatternInput, SecretInput } from "./secure-inputs";
 
 export type IntakeDefaults = {
@@ -34,11 +35,13 @@ export type IntakeDefaults = {
   estimatedCost?: string;
   advancePaid?: string;
   expectedDelivery?: string;
+  expectedDeliveryTime?: string;
+  deviceModelId?: string | null;
   assignedTechnicianId?: string | null;
 };
 
 type Branch = { id: string; name: string; nextJobSheetNo: string };
-type Tech = { id: string; name: string; branchId: string | null };
+type Tech = { id: string; name: string; branchId: string | null; branchIds?: string[] };
 type Found = Awaited<ReturnType<typeof findCustomerByMobile>>;
 
 export function IntakeForm({
@@ -67,6 +70,7 @@ export function IntakeForm({
   const [name, setName] = useState(defaults.customerName ?? "");
   const [altMobile, setAltMobile] = useState(defaults.altMobile ?? "");
   const [device, setDevice] = useState({
+    id: (defaults.deviceModelId ?? null) as string | null,
     brand: defaults.brand ?? "",
     deviceType: defaults.deviceType ?? "",
     model: defaults.model ?? "",
@@ -91,9 +95,11 @@ export function IntakeForm({
     });
   }
 
-  const dev = (k: keyof typeof device) => ({
+  const dev = (k: Exclude<keyof typeof device, "id">) => ({
     value: device[k],
-    onChange: (e: React.ChangeEvent<HTMLInputElement>) => setDevice((d) => ({ ...d, [k]: e.target.value })),
+    // Typing over brand / device / model unlinks the catalogue entry (the server re-matches or adds it).
+    onChange: (e: React.ChangeEvent<HTMLInputElement>) =>
+      setDevice((d) => ({ ...d, [k]: e.target.value, ...(k === "brand" || k === "deviceType" || k === "model" ? { id: null } : {}) })),
   });
 
   return (
@@ -139,6 +145,7 @@ export function IntakeForm({
                           type="button"
                           onClick={() =>
                             setDevice({
+                              id: d.deviceModelId ?? null,
                               brand: d.brand,
                               deviceType: d.deviceType,
                               model: d.model,
@@ -165,7 +172,12 @@ export function IntakeForm({
         </Section>
 
         {/* Device */}
-        <Section n="2" title="Device">
+        <Section n="2" title="Device" description="Pick from the catalogue so matching stock shows on the job — or create the device inline.">
+          <DevicePicker
+            className="mb-4"
+            value={{ id: device.id, brand: device.brand, deviceType: device.deviceType, model: device.model }}
+            onChange={(v) => setDevice((d) => ({ ...d, ...v }))}
+          />
           <div className="grid gap-4 sm:grid-cols-3">
             <F name="brand" label="Brand">
               <Input id="brand" name="brand" list="brand-list" placeholder="Apple" required {...dev("brand")} />
@@ -270,7 +282,7 @@ export function IntakeForm({
                 <Select id="assignedTechnicianId" name="assignedTechnicianId" defaultValue="">
                   <option value="">Assign later</option>
                   {technicians
-                    .filter((t) => !t.branchId || t.branchId === branchId)
+                    .filter((t) => (t.branchIds?.length ? t.branchIds.includes(branchId) : !t.branchId || t.branchId === branchId))
                     .map((t) => (
                       <option key={t.id} value={t.id}>{t.name}</option>
                     ))}
@@ -286,7 +298,10 @@ export function IntakeForm({
               <Input id="advancePaid" name="advancePaid" inputMode="decimal" defaultValue={defaults.advancePaid} placeholder="0" className="tabular-nums" />
             </F>
             <F name="expectedDelivery" label="Expected delivery date">
-              <Input id="expectedDelivery" name="expectedDelivery" type="date" defaultValue={defaults.expectedDelivery} />
+              <Input id="expectedDelivery" name="expectedDelivery" type="date" required min={mode === "create" ? todayIst() : undefined} defaultValue={defaults.expectedDelivery} />
+            </F>
+            <F name="expectedDeliveryTime" label="Expected delivery time">
+              <Input id="expectedDeliveryTime" name="expectedDeliveryTime" type="time" required step={900} defaultValue={defaults.expectedDeliveryTime ?? "18:00"} />
             </F>
           </div>
         </Section>
@@ -329,6 +344,10 @@ export function IntakeForm({
                   <Printer className="size-4" />
                   Create & print
                 </SubmitButton>
+                <SubmitButton name="intent" value="label" variant="secondary" className="w-full">
+                  <Tag className="size-4" />
+                  Create & print label
+                </SubmitButton>
                 <SubmitButton name="intent" value="save" variant="ghost" className="w-full">
                   Create without printing
                 </SubmitButton>
@@ -344,6 +363,10 @@ export function IntakeForm({
       </aside>
     </ActionForm>
   );
+}
+
+function todayIst() {
+  return new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 }
 
 function AsideMessage() {

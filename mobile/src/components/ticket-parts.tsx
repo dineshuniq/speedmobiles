@@ -148,11 +148,11 @@ const RESULT_STYLE: Record<CheckResult, { bg: string; fg: string; icon: "check" 
 };
 
 /** 4×2 grid. Tap cycles Working → Faulty → Not tested when editable. */
-export function ChecklistGrid({ items, onChange }: { items: { key: string; label?: string; result: CheckResult }[]; onChange?: (key: string, r: CheckResult) => void }) {
+export function ChecklistGrid({ items, onChange, master = CHECKS }: { items: { key: string; label?: string; result: CheckResult }[]; onChange?: (key: string, r: CheckResult) => void; master?: readonly { key: string; label: string }[] }) {
   const cycle: Record<CheckResult, CheckResult> = { not_tested: "working", working: "not_working", not_working: "not_tested" };
   return (
     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-      {CHECKS.map((c) => {
+      {master.map((c) => {
         const r = items.find((i) => i.key === c.key)?.result ?? "not_tested";
         const s = RESULT_STYLE[r];
         return (

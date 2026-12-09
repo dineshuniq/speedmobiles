@@ -27,7 +27,14 @@ export default function ScanScreen() {
     setBusy(true);
     setErr(null);
     try {
-      const r = await api<{ id: string }>(`lookup?code=${encodeURIComponent(raw.trim())}`);
+      const r = await api<{ id: string | null; jobSheetNo: string; assignedTo: string | null; message?: string }>(`lookup?code=${encodeURIComponent(raw.trim())}`);
+      if (!r.id) {
+        // In my branch but not mine to open: say who has it.
+        hapticError();
+        setErr(r.message ?? (r.assignedTo ? `${r.jobSheetNo} is with ${r.assignedTo}.` : `${r.jobSheetNo} isn’t assigned yet.`));
+        setTimeout(() => (locked.current = false), 1500);
+        return;
+      }
       success();
       router.replace(`/ticket/${r.id}`);
     } catch (e) {

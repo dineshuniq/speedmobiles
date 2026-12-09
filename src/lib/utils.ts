@@ -68,6 +68,13 @@ export function toDateInput(d: Date | null | undefined) {
   return `${p.yyyy}-${p.mm}-${p.dd}`;
 }
 
+/** HH:MM in IST, for <input type="time"> */
+export function toTimeInput(d: Date | null | undefined) {
+  if (!d) return "";
+  const p = parts(d);
+  return `${p.HH === "24" ? "00" : p.HH}:${p.MM}`;
+}
+
 /** <input type="date"> value → Date at 18:00 IST that day (typical pickup time). */
 export function fromDateInput(v: FormDataEntryValue | null | undefined): Date | null {
   const s = String(v ?? "");

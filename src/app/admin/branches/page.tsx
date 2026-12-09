@@ -48,8 +48,8 @@ export default async function BranchesPage() {
                     <p className="truncate text-[13px] text-muted">{[b.displayName, branchAddress(b)].filter(Boolean).join(" · ") || "No address yet"}</p>
                   </div>
                   <div className="text-[12px] text-muted">
-                    <p>Next job sheet</p>
-                    <p className="font-mono text-[13px] text-ink">{formatJobSheetNo(b.jobSheetPrefix, b.jobSheetNextSeq)}</p>
+                    <p>Job ID</p>
+                    <p className="font-mono text-[13px] text-ink">{b.locationCode ? `${b.locationCode}-MM-YYYY-####` : formatJobSheetNo(b.jobSheetPrefix, b.jobSheetNextSeq)}</p>
                   </div>
                   <div className="w-24 text-[12px] text-muted">
                     <p>{openBy.get(b.id) ?? 0} open jobs</p>

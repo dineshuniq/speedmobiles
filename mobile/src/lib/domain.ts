@@ -70,3 +70,25 @@ export const DEVICES = ["iPhone", "iPad", "MacBook", "Apple Watch", "Phone", "Ta
 export const CONDITIONS = ["On condition", "Minor scratches", "Cracked back", "Dented frame", "Screen cracked"];
 export const PROBLEMS = ["Screen broken", "Battery draining", "Not charging", "Speaker issue", "Water damage", "Camera issue", "Face ID", "No power", "Software issue"];
 export const WARRANTY = [0, 1, 3, 6, 12];
+
+/** Proof-gated technician moves (mirror of TECH_TRANSITIONS on the web). Done is only granted by QA. */
+export const TECH_TRANSITIONS: Record<Stage, Stage[]> = {
+  received: ["diagnosing"],
+  diagnosing: ["awaiting_approval", "awaiting_parts", "in_repair"],
+  awaiting_approval: ["in_repair"],
+  awaiting_parts: ["in_repair"],
+  in_repair: ["awaiting_parts", "quality_check"],
+  quality_check: [],
+  done: [],
+  delivered: [],
+  returned: [],
+  cancelled: [],
+};
+
+/** Post-repair QA checklist: the intake checks again, plus the repair itself. */
+export const QA_CHECKS = [{ key: "repair_verified", label: "Problem fixed" }, ...CHECKS, { key: "cleaned", label: "Cleaned, screws in" }] as const;
+
+/** Cash counter notes (₹). Coins are entered as a total. */
+export const CASH_NOTES = [500, 200, 100, 50, 20, 10] as const;
+
+export const UPI_REF = /^[A-Za-z0-9]{6,35}$/;

@@ -10,7 +10,7 @@ import { Badge, Button, Card, Empty, Row, SectionTitle, StagePill } from "@/comp
 import { api, ApiError, type TicketRow } from "@/lib/api";
 import { deviceTitle, timeAgo } from "@/lib/format";
 import { success } from "@/lib/haptics";
-import { useHome, useMoveStage } from "@/lib/hooks";
+import { useHome } from "@/lib/hooks";
 import { C, S, T } from "@/lib/theme";
 
 type Bench = { kind: "bench"; mine: TicketRow[]; unassigned: TicketRow[]; taggedUnread: number };
@@ -21,7 +21,6 @@ type Bench = { kind: "bench"; mine: TicketRow[]; unassigned: TicketRow[]; tagged
  */
 export default function BenchScreen() {
   const { data, isLoading, refetch, isRefetching } = useHome<Bench>();
-  const move = useMoveStage();
   const qc = useQueryClient();
   const toast = useToast();
   const [claiming, setClaiming] = useState<string | null>(null);
@@ -66,7 +65,7 @@ export default function BenchScreen() {
 
         <View style={{ gap: S.md }}>
           {active.map((t) => (
-            <TicketCard key={t.id} t={t} showCustomer={false} onAdvance={(tt, to) => move(tt, to)} />
+            <TicketCard key={t.id} t={t} showCustomer={false} />
           ))}
           {!isLoading && active.length === 0 && (
             <Card>
@@ -80,7 +79,7 @@ export default function BenchScreen() {
             <SectionTitle title="Waiting on customer or parts" />
             <View style={{ gap: S.md }}>
               {waiting.map((t) => (
-                <TicketCard key={t.id} t={t} showCustomer={false} onAdvance={(tt, to) => move(tt, to)} />
+                <TicketCard key={t.id} t={t} showCustomer={false} />
               ))}
             </View>
           </>

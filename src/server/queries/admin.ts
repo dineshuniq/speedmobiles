@@ -1,7 +1,7 @@
 import "server-only";
 import { asc, count, eq, inArray, or, isNull, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { branches, tickets, users } from "@/db/schema";
+import { branches, tickets, userBranches, users } from "@/db/schema";
 import { OPEN_STAGES } from "@/lib/job-sheet";
 
 /** Admin overview ("Pulse"): health per branch + staff counts. Shared by web and mobile. */
@@ -38,7 +38,7 @@ export async function getAdminPulse() {
       .groupBy(users.role),
   ]);
 
-  const staff = Object.fromEntries(staffCounts.map((r) => [r.role, r.n])) as Partial<Record<"admin" | "front_desk" | "technician", number>>;
+  const staff = Object.fromEntries(staffCounts.map((r) => [r.role, r.n])) as Partial<Record<"admin" | "manager" | "front_desk" | "technician", number>>;
   const rows = perBranch.map((b) => ({ ...b, billedMonth: Number(b.billedMonth) }));
   const total = (k: keyof (typeof rows)[number]) => rows.reduce((a, b) => a + (typeof b[k] === "number" ? (b[k] as number) : 0), 0);
   return {
@@ -53,7 +53,7 @@ export async function getAdminPulse() {
       deliveredMonth: total("deliveredMonth"),
       billedMonth: total("billedMonth"),
     },
-    staff: { frontDesk: staff.front_desk ?? 0, technicians: staff.technician ?? 0, admins: staff.admin ?? 0 },
+    staff: { frontDesk: staff.front_desk ?? 0, technicians: staff.technician ?? 0, managers: staff.manager ?? 0, admins: staff.admin ?? 0 },
   };
 }
 
@@ -68,6 +68,8 @@ export async function listStaff() {
       banned: users.banned,
       branchId: users.branchId,
       branchName: branches.name,
+      /** Every branch the user works at (primary first). */
+      branchIds: sql<string[]>`array(select ${userBranches.branchId}::text from ${userBranches} where ${userBranches.userId} = ${users.id} order by (${userBranches.branchId} = ${users.branchId}) desc, ${userBranches.createdAt})`,
       createdAt: users.createdAt,
     })
     .from(users)

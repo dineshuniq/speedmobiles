@@ -5,7 +5,8 @@ import { ButtonLink } from "@/components/ui/button";
 import { Card, PageHeader } from "@/components/ui/card";
 import { ClearFilters, FilterChips, FilterDateRange, FilterSelect, FilterToggle, LiveFilters, LiveSearch } from "@/components/ui/live-filters";
 import { BRAND_SUGGESTIONS } from "@/lib/job-sheet";
-import { getActor } from "@/server/access";
+import { getActor, inScope } from "@/server/access";
+import { DESK_ROLES } from "@/lib/permissions";
 import { listActiveBranches } from "@/server/queries/branches";
 import { listTechnicians, listTickets, type TicketView } from "@/server/queries/tickets";
 
@@ -22,14 +23,14 @@ const VIEWS: { v: TicketView; label: string }[] = [
 const str = (v: string | string[] | undefined) => (typeof v === "string" && v ? v : undefined);
 
 export default async function TicketsPage({ searchParams }: PageProps<"/desk/tickets">) {
-  const actor = await getActor("front_desk", "admin");
+  const actor = await getActor(...DESK_ROLES);
   const sp = await searchParams;
   const q = str(sp.q) ?? "";
   const view = (VIEWS.find((x) => x.v === sp.view)?.v ?? "open") as TicketView;
-  // Front desk defaults to their branch; "all" lets them look up a job from the other shop.
-  const branchDefault = actor.role === "front_desk" ? (actor.branchId ?? "all") : "all";
+  // Everyone sees only their own branches; "all" means all of *their* branches.
+  const branchDefault = "all";
   const branchParam = str(sp.branch) ?? branchDefault;
-  const branchId = branchParam === "all" ? null : branchParam;
+  const branchId = branchParam === "all" || !inScope(actor, branchParam) ? null : branchParam;
   const tech = str(sp.tech);
   const brand = str(sp.brand);
   const from = str(sp.from);
@@ -37,9 +38,9 @@ export default async function TicketsPage({ searchParams }: PageProps<"/desk/tic
   const due = sp.due === "1";
 
   const [branches, techs, rows] = await Promise.all([
-    listActiveBranches(),
-    listTechnicians(),
-    listTickets({ q, view, branchId, technicianId: tech, brand, from, to, balanceDue: due, limit: 200 }),
+    listActiveBranches().then((all) => all.filter((b) => inScope(actor, b.id))),
+    listTechnicians(actor.branchIds),
+    listTickets({ q, view, branchId, branchIds: actor.branchIds, technicianId: tech, brand, from, to, balanceDue: due, limit: 200 }),
   ]);
   const filtered = !!(q || tech || brand || from || to || due);
 

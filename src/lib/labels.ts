@@ -1,0 +1,283 @@
+/**
+ * Job labels for thermal printers (built around the TSC TTP-450, 203 dpi, but any
+ * TSPL printer or the browser's print dialog works).
+ *
+ * Pure module: the same layout feeds the HTML label page (browser print) and the
+ * TSPL program (direct printing / .prn download), so both look the same.
+ *
+ * The layout engine never clips: it picks the largest font that fits every chosen
+ * field on the label, and when even the smallest legible size does not fit it
+ * carries the overflow onto continuation labels (each repeating the Job ID).
+ */
+
+export const LABEL_FIELDS = [
+  { key: "jobId", label: "Job ID" },
+  { key: "barcode", label: "Barcode" },
+  { key: "company", label: "Company name" },
+  { key: "client", label: "Client name" },
+  { key: "mobile", label: "Client mobile" },
+  { key: "device", label: "Device" },
+  { key: "serial", label: "IMEI / serial" },
+  { key: "problem", label: "Reported issue" },
+  { key: "expected", label: "Expected delivery" },
+  { key: "received", label: "Received on" },
+  { key: "technician", label: "Technician" },
+  { key: "branch", label: "Branch" },
+] as const;
+export type LabelField = (typeof LABEL_FIELDS)[number]["key"];
+export const LABEL_FIELD_KEYS = LABEL_FIELDS.map((f) => f.key) as LabelField[];
+const FIELD_LABEL = Object.fromEntries(LABEL_FIELDS.map((f) => [f.key, f.label])) as Record<LabelField, string>;
+
+export const LABEL_PRESETS = [
+  { key: "50x25", label: "50 × 25 mm", widthMm: 50, heightMm: 25 },
+  { key: "50x38", label: "50 × 38 mm", widthMm: 50, heightMm: 38 },
+  { key: "75x50", label: "75 × 50 mm", widthMm: 75, heightMm: 50 },
+  { key: "100x50", label: "100 × 50 mm", widthMm: 100, heightMm: 50 },
+  { key: "100x150", label: "100 × 150 mm (shipping)", widthMm: 100, heightMm: 150 },
+] as const;
+
+export type LabelSpec = {
+  name: string;
+  widthMm: number;
+  heightMm: number;
+  gapMm: number;
+  dpi: number;
+  fields: string[];
+  /** auto: one label, more only when content overflows (and 2 for laptops); fixed: always `copies`. */
+  multiLabel: "auto" | "fixed";
+  copies: number;
+};
+
+export const DEFAULT_LABEL: LabelSpec = {
+  name: "Standard 50 × 25",
+  widthMm: 50,
+  heightMm: 25,
+  gapMm: 2,
+  dpi: 203,
+  fields: ["jobId", "barcode", "client", "device", "expected"],
+  multiLabel: "auto",
+  copies: 1,
+};
+
+/** Laptops (device + charger) get two labels when the template is in auto mode. */
+export const MULTI_LABEL_DEVICES = ["laptop", "macbook", "notebook"];
+
+export type LabelData = Partial<Record<LabelField, string | null | undefined>>;
+
+// ---------------------------------------------------------------------------
+// Layout engine
+// ---------------------------------------------------------------------------
+
+export type LabelText = { kind: "text"; x: number; y: number; w: number; fontMm: number; bold: boolean; lines: string[] };
+export type LabelBarcode = { kind: "barcode"; x: number; y: number; w: number; h: number; value: string };
+export type LabelElement = LabelText | LabelBarcode;
+export type LabelPage = { index: number; of: number; elements: LabelElement[] };
+
+const MARGIN = 1.5; // mm, every edge
+/** Line height factor (shared with the HTML renderer). */
+export const LABEL_LINE = 1.18;
+const LINE = LABEL_LINE;
+const CHAR = 0.6; //  average glyph width / font size (Arial-ish, mixed case + digits; errs wide)
+const MIN_FONT = 1.9; // mm ≈ 5.4 pt: smallest still readable on 203 dpi
+const MAX_FONT = 7; // mm
+const HEAD_SCALE = 1.45; // Job ID is bigger than the other rows
+const MAX_ROW_LINES = 3;
+
+type Row = { key: LabelField; text: string; bold: boolean; head: boolean };
+
+/** Greedy word wrap with hard breaks for long tokens (IMEIs, codes). */
+export function wrapText(text: string, maxChars: number): string[] {
+  const max = Math.max(1, maxChars);
+  const words = text.replace(/\s+/g, " ").trim().split(" ");
+  const lines: string[] = [];
+  let cur = "";
+  for (let w of words) {
+    while (w.length > max) {
+      if (cur) { lines.push(cur); cur = ""; }
+      lines.push(w.slice(0, max));
+      w = w.slice(max);
+    }
+    if (!w) continue;
+    if (!cur) cur = w;
+    else if (cur.length + 1 + w.length <= max) cur += " " + w;
+    else { lines.push(cur); cur = w; }
+  }
+  if (cur) lines.push(cur);
+  return lines.length ? lines : [""];
+}
+
+const charsFor = (widthMm: number, fontMm: number) => Math.floor(widthMm / (fontMm * CHAR));
+
+function buildRows(spec: LabelSpec, data: LabelData): Row[] {
+  const rows: Row[] = [];
+  for (const key of spec.fields as LabelField[]) {
+    if (key === "barcode") continue;
+    const v = data[key]?.toString().trim();
+    if (!v) continue;
+    if (key === "jobId") rows.unshift({ key, text: v, bold: true, head: true });
+    else if (key === "company") rows.push({ key, text: v, bold: true, head: false });
+    else if (key === "client" || key === "device") rows.push({ key, text: v, bold: key === "client", head: false });
+    else rows.push({ key, text: `${FIELD_LABEL[key].replace(/ \/.*$/, "")}: ${v}`, bold: false, head: false });
+  }
+  return rows;
+}
+
+function rowLines(r: Row, w: number, f: number) {
+  const size = r.head ? f * HEAD_SCALE : f;
+  const lines = wrapText(r.text, charsFor(w, size));
+  return { size, lines: r.head ? lines : lines.slice(0, MAX_ROW_LINES), clipped: !r.head && lines.length > MAX_ROW_LINES };
+}
+
+/** Height (mm) the rows need at base font `f`, or Infinity when a row would be cut. */
+function rowsHeight(rows: Row[], w: number, f: number) {
+  let h = 0;
+  for (const r of rows) {
+    const { size, lines, clipped } = rowLines(r, w, f);
+    if (clipped) return Infinity;
+    h += lines.length * size * LINE;
+  }
+  return h;
+}
+
+/** Largest base font (0.1 mm steps) at which `rows` fit in `w × h`, or null. */
+function fitFont(rows: Row[], w: number, h: number): number | null {
+  if (!rows.length) return MAX_FONT;
+  let lo = MIN_FONT;
+  if (rowsHeight(rows, w, lo) > h) return null;
+  let hi = MAX_FONT;
+  while (hi - lo > 0.05) {
+    const mid = (lo + hi) / 2;
+    if (rowsHeight(rows, w, mid) <= h) lo = mid;
+    else hi = mid;
+  }
+  return Math.floor(lo * 10) / 10;
+}
+
+function barcodeHeight(spec: LabelSpec) {
+  return Math.min(14, Math.max(5, (spec.heightMm - 2 * MARGIN) * 0.3));
+}
+
+function placeRows(rows: Row[], x: number, y: number, w: number, f: number): LabelText[] {
+  const out: LabelText[] = [];
+  let cy = y;
+  for (const r of rows) {
+    const { size, lines } = rowLines(r, w, f);
+    out.push({ kind: "text", x, y: cy, w, fontMm: size, bold: r.bold, lines });
+    cy += lines.length * size * LINE;
+  }
+  return out;
+}
+
+/** How many physical copies of the label set to print. */
+export function labelCopies(spec: LabelSpec, deviceType?: string | null) {
+  if (spec.multiLabel === "fixed") return Math.min(6, Math.max(1, spec.copies));
+  const t = (deviceType ?? "").toLowerCase();
+  return MULTI_LABEL_DEVICES.some((d) => t.includes(d)) ? 2 : 1;
+}
+
+/**
+ * Lay out one job onto as many labels as it needs (without copies).
+ * Label 1 carries the barcode; continuation labels repeat the Job ID heading.
+ */
+export function layoutLabels(spec: LabelSpec, data: LabelData): LabelPage[] {
+  const w = spec.widthMm - 2 * MARGIN;
+  const inner = spec.heightMm - 2 * MARGIN;
+  const wantBarcode = spec.fields.includes("barcode") && !!data.jobId;
+  const bh = wantBarcode ? barcodeHeight(spec) : 0;
+  const all = buildRows(spec, data);
+  const head = all.find((r) => r.head);
+  const body = all.filter((r) => !r.head);
+
+  const pages: LabelElement[][] = [];
+  let queue = body;
+  let first = true;
+  while (first || queue.length) {
+    const top = first && wantBarcode ? bh + 0.8 : 0;
+    const avail = inner - top;
+    // take as many rows as still fit at the minimum size
+    let take = queue.length;
+    const withHead = (n: number) => (head ? [head, ...queue.slice(0, n)] : queue.slice(0, n));
+    while (take > 0 && fitFont(withHead(take), w, avail) === null) take--;
+    if (take === 0 && queue.length && !first) take = 1; // never loop forever: force one row (it is wrapped to 3 lines max)
+    const rows = withHead(take);
+    const f = fitFont(rows, w, avail) ?? MIN_FONT;
+    const els: LabelElement[] = [];
+    if (first && wantBarcode) els.push({ kind: "barcode", x: MARGIN, y: MARGIN, w, h: bh, value: data.jobId! });
+    // centre the text block vertically in what is left
+    const used = Number.isFinite(rowsHeight(rows, w, f)) ? rowsHeight(rows, w, f) : avail;
+    const y0 = MARGIN + top + Math.max(0, (avail - used) / 2);
+    els.push(...placeRows(rows, MARGIN, y0, w, f));
+    pages.push(els);
+    queue = queue.slice(take);
+    first = false;
+    if (pages.length >= 6) break; // hard stop: a label set never runs past six
+  }
+  return pages.map((elements, i) => ({ index: i + 1, of: pages.length, elements }));
+}
+
+// ---------------------------------------------------------------------------
+// TSPL (TSC printers)
+// ---------------------------------------------------------------------------
+
+const dots = (mm: number, dpi: number) => Math.round((mm * dpi) / 25.4);
+/** TSPL strings: ASCII only, double quotes escaped as \["]. */
+const tsplStr = (s: string) =>
+  s.replace(/₹/g, "Rs.").normalize("NFKD").replace(/[^\x20-\x7e]/g, "").replace(/"/g, '\\["]');
+
+/**
+ * A complete TSPL program printing `copies` sets of the job's labels.
+ * Send it raw to the printer (Windows: copy /b file.prn \\host\TSC; or a raw socket on port 9100).
+ */
+export function toTspl(spec: LabelSpec, data: LabelData, copies = 1): string {
+  const pages = layoutLabels(spec, data);
+  const d = (mm: number) => dots(mm, spec.dpi);
+  const out = [
+    `SIZE ${spec.widthMm} mm, ${spec.heightMm} mm`,
+    `GAP ${spec.gapMm} mm, 0 mm`,
+    "DIRECTION 1,0",
+    "REFERENCE 0,0",
+    "OFFSET 0 mm",
+    "SET TEAR ON",
+    "CODEPAGE 1252",
+  ];
+  for (const p of pages) {
+    out.push("CLS");
+    for (const el of p.elements) {
+      if (el.kind === "barcode") {
+        const modules = 11 * el.value.length + 35; // code128 B, quiet zones excluded
+        const narrow = Math.max(1, Math.floor(d(el.w) / modules));
+        const x = d(el.x) + Math.max(0, Math.floor((d(el.w) - modules * narrow) / 2));
+        out.push(`BARCODE ${x},${d(el.y)},"128",${d(el.h)},0,0,${narrow},${narrow},"${tsplStr(el.value)}"`);
+      } else {
+        // Font "0" is the scalable font; its size arguments are in points.
+        const pt = Math.max(5, Math.round((el.fontMm * 72) / 25.4));
+        el.lines.forEach((line, i) => {
+          const y = d(el.y + i * el.fontMm * LINE);
+          out.push(`TEXT ${d(el.x)},${y},"0",0,${pt},${pt},"${tsplStr(line)}"`);
+          if (el.bold) out.push(`TEXT ${d(el.x) + 1},${y},"0",0,${pt},${pt},"${tsplStr(line)}"`); // faux bold
+        });
+      }
+    }
+    out.push(`PRINT 1,${Math.min(6, Math.max(1, copies))}`);
+  }
+  return out.join("\r\n") + "\r\n";
+}
+
+/** Validate a template coming from a form or API. */
+export function cleanSpec(s: Partial<LabelSpec>): LabelSpec {
+  const n = (v: unknown, lo: number, hi: number, dflt: number) => {
+    const x = Number(v);
+    return Number.isFinite(x) ? Math.min(hi, Math.max(lo, x)) : dflt;
+  };
+  const fields = (s.fields ?? DEFAULT_LABEL.fields).filter((f): f is LabelField => LABEL_FIELD_KEYS.includes(f as LabelField));
+  return {
+    name: (s.name ?? DEFAULT_LABEL.name).trim().slice(0, 60) || DEFAULT_LABEL.name,
+    widthMm: n(s.widthMm, 10, 120, DEFAULT_LABEL.widthMm),
+    heightMm: n(s.heightMm, 10, 300, DEFAULT_LABEL.heightMm),
+    gapMm: n(s.gapMm, 0, 10, DEFAULT_LABEL.gapMm),
+    dpi: [203, 300].includes(Number(s.dpi)) ? Number(s.dpi) : 203,
+    fields: fields.length ? fields : DEFAULT_LABEL.fields,
+    multiLabel: s.multiLabel === "fixed" ? "fixed" : "auto",
+    copies: Math.round(n(s.copies, 1, 6, 1)),
+  };
+}

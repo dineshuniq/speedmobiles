@@ -1,12 +1,12 @@
 import { Feather } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, Switch, Text, TextInput, View } from "react-native";
 import { useToast } from "@/components/toast";
 import { Badge, Button, Card, Chip, Input, Row, SectionTitle } from "@/components/ui";
 import { api, ApiError, type InventoryDetail } from "@/lib/api";
-import { dateTime, inr } from "@/lib/format";
+import { dateTime, exactTime, inr } from "@/lib/format";
 import { success, tap } from "@/lib/haptics";
 import { C, R, S, T } from "@/lib/theme";
 
@@ -15,7 +15,7 @@ const REASON = { stock_in: "Stock in", used: "Used on job", returned: "Returned 
 /** One stock item: big count, receive / correct with a stepper, and the full history. */
 export default function InventoryItemScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const item = useQuery({ queryKey: ["inventory-item", id], queryFn: () => api<InventoryDetail>(`admin/inventory/${id}`) });
+  const item = useQuery({ queryKey: ["inventory-item", id], queryFn: () => api<InventoryDetail>(`inventory/${id}`) });
   if (!item.data) return <ActivityIndicator color={C.ink} style={{ marginTop: 40 }} />;
   return <ItemView key={item.data.id} item={item.data} />;
 }
@@ -23,9 +23,16 @@ export default function InventoryItemScreen() {
 function ItemView({ item }: { item: InventoryDetail }) {
   const qc = useQueryClient();
   const toast = useToast();
-  const [mode, setMode] = useState<"stock_in" | "adjustment">("stock_in");
+  const [mode, setMode] = useState<"stock_in" | "write_off">("stock_in");
   const [n, setN] = useState(1);
   const [note, setNote] = useState("");
+  const [batchNo, setBatchNo] = useState("");
+  const [supplier, setSupplier] = useState("");
+  const [purchaseDate, setPurchaseDate] = useState("");
+  const [warrantyMonths, setWarrantyMonths] = useState("");
+  const [cost, setCost] = useState("");
+  const [codes, setCodes] = useState("");
+  const codeList = codes.split(/[\n,;]+/).map((c) => c.trim()).filter(Boolean);
   const [sell, setSell] = useState(item.sellPrice != null ? String(item.sellPrice / 100) : "");
   const [reorder, setReorder] = useState(String(item.reorderLevel));
   const [location, setLocation] = useState(item.location ?? "");
@@ -39,18 +46,25 @@ function ItemView({ item }: { item: InventoryDetail }) {
   const onErr = (e: unknown) => toast({ text: e instanceof ApiError ? e.message : "Couldn’t save.", tone: "bad" });
 
   const adjust = useMutation({
-    mutationFn: () => api<{ message: string }>(`admin/inventory/${item.id}/adjust`, { body: { change: n, reason: mode, note } }),
+    mutationFn: () =>
+      mode === "stock_in"
+        ? api<{ message: string }>(`inventory/${item.id}/receive`, {
+            body: { quantity: n, batchNo, supplier, purchaseDate, warrantyMonths, costPrice: cost, productCodes: codeList, note },
+          })
+        : api<{ message: string }>(`inventory/${item.id}/write-off`, { body: { quantity: n, note } }),
     onSuccess: (r) => {
       success();
       toast({ text: r.message, tone: "ok" });
       setN(1);
       setNote("");
+      setCodes("");
+      setBatchNo("");
       refresh();
     },
     onError: onErr,
   });
   const save = useMutation({
-    mutationFn: (body: object) => api<{ message?: string }>(`admin/inventory/${item.id}`, { method: "PATCH", body }),
+    mutationFn: (body: object) => api<{ message?: string }>(`inventory/${item.id}`, { method: "PATCH", body }),
     onSuccess: () => {
       success();
       toast({ text: "Saved.", tone: "ok" });
@@ -59,7 +73,7 @@ function ItemView({ item }: { item: InventoryDetail }) {
     onError: onErr,
   });
   const active = useMutation({
-    mutationFn: (on: boolean) => api<{ message?: string }>(`admin/inventory/${item.id}/active`, { body: { active: on } }),
+    mutationFn: (on: boolean) => api<{ message?: string }>(`inventory/${item.id}/active`, { body: { active: on } }),
     onSuccess: (r) => {
       toast({ text: r.message ?? "Saved.", tone: "ok" });
       refresh();
@@ -69,11 +83,10 @@ function ItemView({ item }: { item: InventoryDetail }) {
 
   const step = (d: number) => {
     tap();
-    setN((x) => {
-      const v = x + d;
-      return mode === "stock_in" ? Math.max(1, v) : v === 0 ? v + d : v;
-    });
+    setN((x) => Math.max(1, mode === "write_off" ? Math.min(item.quantity, x + d) : x + d));
   };
+  const okReceive = batchNo.trim().length > 0 && (codeList.length === 0 || codeList.length === n);
+  const okWriteOff = note.trim().length > 0 && n <= item.quantity;
 
   return (
     <ScrollView style={{ backgroundColor: C.bg }} contentContainerStyle={{ padding: S.xl, gap: S.md, paddingBottom: 60, maxWidth: 640, width: "100%", alignSelf: "center" }} keyboardShouldPersistTaps="handled">
@@ -100,30 +113,63 @@ function ItemView({ item }: { item: InventoryDetail }) {
       <Card style={{ gap: 14 }}>
         <Row gap={8}>
           <Chip label="Receive" icon="download" selected={mode === "stock_in"} onPress={() => { setMode("stock_in"); setN(Math.max(1, Math.abs(n))); }} />
-          <Chip label="Correct count" icon="edit-3" selected={mode === "adjustment"} onPress={() => setMode("adjustment")} />
+          <Chip label="Write off" icon="minus-circle" selected={mode === "write_off"} onPress={() => { setMode("write_off"); setN(Math.min(Math.max(1, n), Math.max(1, item.quantity))); }} />
         </Row>
         <Row style={{ justifyContent: "center", gap: 18 }}>
           <Stepper icon="minus" onPress={() => step(-1)} label="Decrease" />
-          <Text style={{ fontSize: 40, fontWeight: "800", minWidth: 90, textAlign: "center", color: n < 0 ? C.bad : C.ink, fontVariant: ["tabular-nums"] }}>{n > 0 && mode === "adjustment" ? `+${n}` : n}</Text>
+          <Text style={{ fontSize: 40, fontWeight: "800", minWidth: 90, textAlign: "center", color: mode === "write_off" ? C.bad : C.ink, fontVariant: ["tabular-nums"] }}>{mode === "write_off" ? `−${n}` : n}</Text>
           <Stepper icon="plus" onPress={() => step(1)} label="Increase" />
         </Row>
         <Text style={[T.small, { textAlign: "center" }]}>
-          {item.quantity} → {Math.max(0, item.quantity + n)}
+          {item.quantity} → {mode === "stock_in" ? item.quantity + n : Math.max(0, item.quantity - n)}
         </Text>
+        {mode === "stock_in" && (
+          <>
+            <Row gap={10}>
+              <View style={{ flex: 1 }}>
+                <Input label="Batch no. *" value={batchNo} onChangeText={(v) => setBatchNo(v.toUpperCase())} autoCapitalize="characters" placeholder="B2026-12" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Input label="Supplier" value={supplier} onChangeText={setSupplier} />
+              </View>
+            </Row>
+            <Row gap={10}>
+              <View style={{ flex: 1.3 }}>
+                <Input label="Purchase date" value={purchaseDate} onChangeText={setPurchaseDate} placeholder="YYYY-MM-DD" keyboardType="numbers-and-punctuation" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Input label="Warranty mo" value={warrantyMonths} onChangeText={(v) => setWarrantyMonths(v.replace(/\D/g, ""))} keyboardType="number-pad" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Input label="Cost ₹" value={cost} onChangeText={setCost} keyboardType="decimal-pad" />
+              </View>
+            </Row>
+            <Input
+              label={`Product codes (${codeList.length}/${n})`}
+              value={codes}
+              onChangeText={(v) => setCodes(v.toUpperCase())}
+              autoCapitalize="characters"
+              multiline
+              style={{ height: 96, textAlignVertical: "top", paddingTop: 12 }}
+              placeholder="One per line. Leave blank to generate codes."
+              error={codeList.length > 0 && codeList.length !== n ? `Enter exactly ${n} codes, or none.` : undefined}
+            />
+          </>
+        )}
         <TextInput
           value={note}
           onChangeText={setNote}
-          placeholder={mode === "stock_in" ? "Supplier / invoice (optional)" : "Reason, e.g. damaged (optional)"}
+          placeholder={mode === "stock_in" ? "Invoice / note (optional)" : "Reason, e.g. damaged on arrival (required)"}
           placeholderTextColor={C.subtle}
           style={{ height: 46, borderWidth: 1, borderColor: C.lineStrong, borderRadius: R.md, paddingHorizontal: 14, fontSize: 16, color: C.ink, backgroundColor: C.surface }}
         />
         <Button
-          title={mode === "stock_in" ? `Add ${n} to stock` : `Apply ${n > 0 ? "+" : ""}${n}`}
+          title={mode === "stock_in" ? `Receive ${n} into stock` : `Write off ${n}`}
           icon="check"
           size="lg"
-          variant={mode === "stock_in" ? "success" : "primary"}
+          variant={mode === "stock_in" ? "success" : "danger"}
           loading={adjust.isPending}
-          disabled={item.quantity + n < 0}
+          disabled={mode === "stock_in" ? !okReceive : !okWriteOff}
           onPress={() => adjust.mutate()}
         />
       </Card>
@@ -151,6 +197,36 @@ function ItemView({ item }: { item: InventoryDetail }) {
           </View>
           <Switch value={item.isActive} onValueChange={(v) => active.mutate(v)} trackColor={{ true: C.ok }} />
         </Row>
+      </Card>
+
+      <SectionTitle title={`Units · ${item.units.filter((u) => u.status === "in_stock").length} in stock`} />
+      <Card style={{ paddingVertical: 4 }}>
+        {item.units.length === 0 && <Text style={[T.small, { paddingVertical: 12 }]}>No coded units yet.</Text>}
+        {item.untracked > 0 && <Text style={[T.small, { paddingVertical: 8 }]}>{item.untracked} older units have no product code.</Text>}
+        {item.units.slice(0, 60).map((u, i) => (
+          <Pressable key={u.id} onPress={() => router.push(`/inventory/trace?code=${encodeURIComponent(u.productCode)}`)} style={{ paddingVertical: 10, borderTopWidth: i ? 1 : 0, borderTopColor: C.line, flexDirection: "row", alignItems: "center", gap: 10 }}>
+            <View style={{ flex: 1 }}>
+              <Text style={T.mono}>{u.productCode}</Text>
+              <Text style={T.small} numberOfLines={1}>
+                {[u.batchNo && `Batch ${u.batchNo}`, u.supplier, u.warrantyMonths ? `${u.warrantyMonths} mo` : null, u.jobSheetNo].filter(Boolean).join(" · ")}
+              </Text>
+            </View>
+            <Badge text={u.status === "in_stock" ? "IN STOCK" : u.status === "used" ? "USED" : "WRITTEN OFF"} tone={u.status === "in_stock" ? "ok" : u.status === "used" ? "info" : "neutral"} />
+          </Pressable>
+        ))}
+      </Card>
+
+      <SectionTitle title="Audit log" />
+      <Card style={{ paddingVertical: 4 }}>
+        {item.audit.length === 0 && <Text style={[T.small, { paddingVertical: 12 }]}>No changes logged.</Text>}
+        {item.audit.map((a, i) => (
+          <View key={a.id} style={{ paddingVertical: 10, borderTopWidth: i ? 1 : 0, borderTopColor: C.line }}>
+            <Text style={T.body}>{a.summary}</Text>
+            <Text style={T.small}>
+              {a.author ?? "System"} · {exactTime(a.createdAt)}
+            </Text>
+          </View>
+        ))}
       </Card>
 
       <SectionTitle title="History" />

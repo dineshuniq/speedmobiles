@@ -7,7 +7,7 @@ import { ActionForm, SubmitButton } from "@/components/ui/action-form";
 import { Card, CardHeader, PageHeader } from "@/components/ui/card";
 import { Pill } from "@/components/ui/status";
 import { db } from "@/db";
-import { users } from "@/db/schema";
+import { userBranches, users } from "@/db/schema";
 import { deleteStaff, resetStaffPassword, setStaffActive, updateStaff } from "@/server/actions/admin";
 import { getActor } from "@/server/access";
 import { listAllBranches } from "@/server/queries/branches";
@@ -20,7 +20,8 @@ export default async function StaffDetailPage({ params, searchParams }: PageProp
   const sp = await searchParams;
   const u = await db.query.users.findFirst({ where: eq(users.id, id) });
   if (!u || u.role === "admin") notFound();
-  const branches = await listAllBranches();
+  const [branches, assigned] = await Promise.all([listAllBranches(), db.select({ branchId: userBranches.branchId }).from(userBranches).where(eq(userBranches.userId, u.id))]);
+  const branchIds = [...new Set([...(u.branchId ? [u.branchId] : []), ...assigned.map((a) => a.branchId)])];
 
   return (
     <div className="mx-auto max-w-2xl">
@@ -43,7 +44,7 @@ export default async function StaffDetailPage({ params, searchParams }: PageProp
           <StaffForm
             action={updateStaff.bind(null, u.id)}
             branches={branches}
-            values={{ name: u.name, email: u.email, phone: u.phone, role: u.role, branchId: u.branchId }}
+            values={{ name: u.name, email: u.email, phone: u.phone, role: u.role, branchId: u.branchId, branchIds }}
             submitLabel="Save changes"
           />
         </Card>

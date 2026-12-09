@@ -4,14 +4,15 @@ import { useState } from "react";
 import { ScrollView, Switch, Text, View } from "react-native";
 import { useToast } from "@/components/toast";
 import { Button, Card, Input, KV, Row, SectionTitle } from "@/components/ui";
-import { api, ApiError } from "@/lib/api";
+import { StaffAccess, type StaffRole } from "@/components/staff-access";
+import { api, ApiError, ROLE_LABEL } from "@/lib/api";
 import { makePassword } from "@/lib/format";
 import { success } from "@/lib/haptics";
 import { confirm } from "@/lib/hooks";
 import { C, S, T } from "@/lib/theme";
 import type { StaffRow } from "../(admin)/team";
 
-const ROLE = { technician: "Specialist", front_desk: "Front desk", admin: "Admin" } as const;
+const ROLE = ROLE_LABEL;
 
 export default function StaffDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -20,20 +21,26 @@ export default function StaffDetail() {
   const { data = [] } = useQuery({ queryKey: ["staff"], queryFn: () => api<StaffRow[]>("admin/staff") });
   const s = data.find((x) => x.id === id);
   const [pw, setPw] = useState("");
+  const branches = useQuery({ queryKey: ["branches-active"], queryFn: () => api<{ id: string; name: string }[]>("branches") });
+  const [role, setRole] = useState<StaffRole | null>(null);
+  const [picked, setPicked] = useState<string[] | null>(null);
 
   const run = useMutation({
-    mutationFn: (v: { path: string; body: object }) => api<{ message?: string }>(`admin/staff/${id}/${v.path}`, { body: v.body }),
+    mutationFn: (v: { path: string; body: object; method?: string }) => api<{ message?: string }>(v.path ? `admin/staff/${id}/${v.path}` : `admin/staff/${id}`, { body: v.body, method: v.method }),
     onSuccess: (r) => {
       success();
       toast({ text: r.message ?? "Saved.", tone: "ok" });
       qc.invalidateQueries({ queryKey: ["staff"] });
       setPw("");
+      setRole(null);
+      setPicked(null);
     },
     onError: (e) => toast({ text: e instanceof ApiError ? e.message : "Couldn’t save.", tone: "bad" }),
   });
 
   if (!s) return null;
   const active = !s.banned;
+  const branchIds = picked ?? s.branchIds ?? (s.branchId ? [s.branchId] : []);
 
   return (
     <ScrollView style={{ backgroundColor: C.bg }} contentContainerStyle={{ padding: S.xl, gap: S.md, paddingBottom: 60, maxWidth: 640, width: "100%", alignSelf: "center" }} keyboardShouldPersistTaps="handled">
@@ -66,6 +73,23 @@ export default function StaffDetail() {
         </Row>
       </Card>
 
+      {s.role !== "admin" && (
+        <>
+          <SectionTitle title="Role & branches" />
+          <Card style={{ gap: 12 }}>
+            <StaffAccess role={role ?? (s.role as StaffRole)} branchIds={branchIds} branches={branches.data ?? []} onRole={setRole} onBranches={setPicked} />
+            <Button
+              title="Save role & branches"
+              icon="save"
+              variant="secondary"
+              disabled={!branchIds.length || (!role && !picked)}
+              loading={run.isPending}
+              onPress={() => run.mutate({ path: "", method: "PATCH", body: { role: role ?? s.role, branchId: branchIds[0], branchIds } })}
+            />
+          </Card>
+        </>
+      )}
+
       <SectionTitle title="Reset password" />
       <Card style={{ gap: 12 }}>
         <Input value={pw} onChangeText={setPw} placeholder="New password (8+ characters)" autoCapitalize="none" autoCorrect={false} />
@@ -75,7 +99,7 @@ export default function StaffDetail() {
         </Row>
         <Text style={T.small}>They’ll be signed out and must use the new password. Share it privately.</Text>
       </Card>
-      <Text style={[T.small, { textAlign: "center", marginTop: S.lg }]}>Change role or branch from the web admin.</Text>
+      <Text style={[T.small, { textAlign: "center", marginTop: S.lg }]}>Role and branch changes apply at their next sign-in.</Text>
     </ScrollView>
   );
 }

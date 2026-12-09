@@ -7,7 +7,7 @@ import { Field, Input, Select } from "@/components/ui/form";
 import { cn } from "@/lib/utils";
 import type { ActionState } from "@/server/actions/tickets";
 
-type Values = { name?: string; email?: string; phone?: string | null; role?: string; branchId?: string | null };
+type Values = { name?: string; email?: string; phone?: string | null; role?: string; branchId?: string | null; branchIds?: string[] };
 type Branch = { id: string; name: string };
 
 export function StaffForm({
@@ -36,12 +36,15 @@ export function StaffForm({
 function Fields({ v, branches, withPassword }: { v: Values; branches: Branch[]; withPassword?: boolean }) {
   const e = useFieldErrors();
   const [role, setRole] = useState(v.role ?? "technician");
+  const [primary, setPrimary] = useState(v.branchId ?? v.branchIds?.[0] ?? branches[0]?.id ?? "");
+  const [extra, setExtra] = useState<string[]>((v.branchIds ?? []).filter((id) => id !== (v.branchId ?? v.branchIds?.[0])));
   return (
     <>
       <Field label="Role" error={e.role}>
         <input type="hidden" name="role" value={role} />
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
           {[
+            { v: "manager", l: "Manager", d: "Supervises desk & technicians, QA, stock, analytics" },
             { v: "front_desk", l: "Front Desk", d: "Intake, customers, billing, delivery" },
             { v: "technician", l: "Technician", d: "Repairs, status, remarks, tags" },
           ].map((r) => (
@@ -64,8 +67,8 @@ function Fields({ v, branches, withPassword }: { v: Values; branches: Branch[]; 
         <Field label="Full name" htmlFor="name" error={e.name}>
           <Input id="name" name="name" defaultValue={v.name} required />
         </Field>
-        <Field label="Branch" htmlFor="branchId" error={e.branchId}>
-          <Select id="branchId" name="branchId" defaultValue={v.branchId ?? branches[0]?.id}>
+        <Field label="Home branch" htmlFor="branchId" error={e.branchId}>
+          <Select id="branchId" name="branchId" value={primary} onChange={(ev) => { setPrimary(ev.target.value); setExtra((x) => x.filter((id) => id !== ev.target.value)); }}>
             {branches.map((b) => (
               <option key={b.id} value={b.id}>{b.name}</option>
             ))}
@@ -78,6 +81,23 @@ function Fields({ v, branches, withPassword }: { v: Values; branches: Branch[]; 
           <Input id="phone" name="phone" inputMode="tel" defaultValue={v.phone ?? ""} className="font-mono" />
         </Field>
       </div>
+      {branches.length > 1 && (
+        <Field label="Also works at" hint={role === "manager" ? "A manager supervises every branch ticked here." : "They can see and work on jobs at these branches too."}>
+          <div className="flex flex-wrap gap-1.5">
+            {branches
+              .filter((b) => b.id !== primary)
+              .map((b) => {
+                const on = extra.includes(b.id);
+                return (
+                  <label key={b.id} className={cn("inline-flex h-8 cursor-pointer items-center gap-2 rounded-full border px-3 text-[13px]", on ? "border-ink bg-ink text-white" : "border-line text-ink-2 hover:border-ink/40")}>
+                    <input type="checkbox" name="branchIds" value={b.id} checked={on} onChange={() => setExtra((x) => (on ? x.filter((id) => id !== b.id) : [...x, b.id]))} className="sr-only" />
+                    {b.name}
+                  </label>
+                );
+              })}
+          </div>
+        </Field>
+      )}
       {withPassword && <PasswordField />}
     </>
   );

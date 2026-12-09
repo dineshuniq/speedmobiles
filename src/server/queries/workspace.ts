@@ -13,7 +13,7 @@ export async function loadWorkspace(actor: Actor, id: string) {
   const caps = await ticketCaps(actor, t);
   if (!caps.view) notFound();
   const [technicians, reveals, stock] = await Promise.all([
-    listTechnicians(),
+    listTechnicians(t.branchId ? [t.branchId] : null),
     caps.revealCredentials ? recentReveals(id) : [],
     caps.parts ? inventoryForTicket(t) : [],
   ]);
