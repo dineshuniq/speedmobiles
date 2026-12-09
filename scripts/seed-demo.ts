@@ -39,13 +39,17 @@ async function main() {
     { key: "arun", name: "Arun Kumar", email: "arun@speedmobiles.local", role: "technician", branchId: tbm.id },
     { key: "vignesh", name: "Vignesh Raj", email: "vignesh@speedmobiles.local", role: "technician", branchId: tbm.id },
     { key: "suresh", name: "Suresh Pandian", email: "suresh@speedmobiles.local", role: "technician", branchId: plv.id },
+    { key: "kavya", name: "Kavya Ramesh", email: "manager@speedmobiles.local", role: "manager", branchId: tbm.id },
   ] as const;
   const id: Record<string, string> = {};
   for (const u of staff) {
     id[u.key] = randomUUID();
     await db.insert(s.users).values({ id: id[u.key], name: u.name, email: u.email, role: u.role, branchId: u.branchId, emailVerified: true });
     await db.insert(s.accounts).values({ id: randomUUID(), userId: id[u.key], accountId: id[u.key], providerId: "credential", password: hash });
+    await db.insert(s.userBranches).values({ userId: id[u.key], branchId: u.branchId });
   }
+  // The demo manager supervises both branches.
+  await db.insert(s.userBranches).values({ userId: id.kavya, branchId: plv.id });
 
   const customers: Record<string, string> = {};
   async function customer(name: string, mobile: string, branchId: string) {

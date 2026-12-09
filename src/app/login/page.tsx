@@ -25,7 +25,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
         </div>
         <div className="mt-10 rounded-[28px] border border-line/80 bg-surface p-8 shadow-lift">
           <h1 className="text-[22px] font-semibold tracking-[-0.02em]">Staff sign in</h1>
-          <p className="mt-1 text-[14px] text-muted">Front desk, technicians and administrators.</p>
+          <p className="mt-1 text-[14px] text-muted">Front desk, technicians, managers and administrators.</p>
           <div className="mt-7">
             <LoginForm next={next} denied={denied} />
           </div>

@@ -5,8 +5,8 @@ import { cn, formatINR } from "@/lib/utils";
 
 type Point = { day: string; revenue: number; jobs: number };
 
-const fmtDay = (ymd: string) => new Date(`${ymd}T00:00:00+05:30`).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
-const fmtMonth = (ym: string) => new Date(`${ym}-01T00:00:00+05:30`).toLocaleDateString("en-IN", { month: "short", year: "2-digit" });
+const fmtDay = (ymd: string) => new Date(`${ymd}T00:00:00+05:30`).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
+const fmtMonth = (ym: string) => new Date(`${ym}-01T00:00:00+05:30`).toLocaleDateString("en-IN", { month: "short", year: "2-digit", timeZone: "Asia/Kolkata" });
 
 /**
  * Single-series revenue bars (one hue, so no legend — the card title names it).

@@ -11,7 +11,7 @@ import { cn, formatINR } from "@/lib/utils";
 const S1 = "#257de0"; // series 1 — blue
 const S2 = "#f47230"; // series 2 — orange
 
-const fmtDay = (ymd: string) => new Date(`${ymd}T00:00:00+05:30`).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+const fmtDay = (ymd: string) => new Date(`${ymd}T00:00:00+05:30`).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
 
 function Legend({ items }: { items: { label: string; color: string }[] }) {
   return (
@@ -155,7 +155,7 @@ export function AgeingChart({ rows }: { rows: { key: string; label: string; repa
         <p className="text-[13px] text-muted">
           {h ? (
             <>
-              <span className="font-medium text-ink">{h.label}</span> · {h.repairing} in repair · {h.ready} ready · {format(h.due)} to collect
+              <span className="font-medium text-ink">{h.label}</span> · {h.repairing} in repair · {h.ready} ready · {format(h.due)} balance
             </>
           ) : (
             <span className="text-subtle">Age since the device was received</span>
@@ -179,7 +179,7 @@ export function AgeingChart({ rows }: { rows: { key: string; label: string; repa
       </ul>
       <table className="sr-only">
         <caption>Pending jobs by age</caption>
-        <thead><tr><th>Age</th><th>In repair</th><th>Ready</th><th>To collect</th></tr></thead>
+        <thead><tr><th>Age</th><th>In repair</th><th>Ready</th><th>Balance (all open jobs)</th></tr></thead>
         <tbody>
           {rows.map((r) => (
             <tr key={r.key}><th>{r.label}</th><td>{r.repairing}</td><td>{r.ready}</td><td>{format(r.due)}</td></tr>

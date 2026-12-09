@@ -105,7 +105,8 @@ export async function ticketCaps(actor: Actor, t: CapTicket): Promise<TicketCaps
     return {
       view: true,
       editIntake: true,
-      stages: DESK_STAGES,
+      // Delivered only after QA has passed the job (Done); an unrepaired device goes back as Returned.
+      stages: t.stage === "done" || t.stage === "delivered" ? DESK_STAGES : DESK_STAGES.filter((s) => s !== "delivered"),
       proofRequired: false,
       qaLocked: atQa,
       qa: atQa,

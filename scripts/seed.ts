@@ -34,6 +34,7 @@ async function main() {
         altPhone: "+91 99401 66443",
         jobSheetPrefix: "S1800002026",
         jobSheetNextSeq: 1783, // last seen on paper: S1800002026/1782
+        locationCode: "TBM",
         invoicePrefix: "TBM-INV",
       },
       {
@@ -43,6 +44,7 @@ async function main() {
         phone: "+91 99401 88443",
         altPhone: "+91 99401 13443",
         jobSheetPrefix: "PLV2026", // placeholder until the real prefix is confirmed
+        locationCode: "PLV",
         invoicePrefix: "PLV-INV",
       },
     ])
