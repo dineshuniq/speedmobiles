@@ -1,7 +1,8 @@
 /**
  * Demo inventory for both branches (test data). Skips if any inventory exists.
- *   npm run db:seed:inventory
+ *   npm run db:seed:inventory '
  */
+
 import "dotenv/config";
 import { count, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
