@@ -100,6 +100,11 @@ export function readIntake(form: FormData) {
       return [k, ["termsAcknowledged", "credentialsAction", "intent"].includes(k) ? undefined : ""];
     }),
   );
+  // The web job sheet only takes devices from the catalogue (Settings → Device models).
+  if (form.has("deviceFromCatalogue") && !raw.deviceModelId)
+    return intakeSchema
+      .superRefine((_, ctx) => ctx.addIssue({ code: "custom", path: ["deviceModelId"], message: "Pick the device model from the list, or add it there." }))
+      .safeParse(raw);
   return intakeSchema.safeParse(raw);
 }
 

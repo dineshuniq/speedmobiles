@@ -4,9 +4,9 @@ import "server-only";
  * (Device → components) and job sheets. One entry per device: identity is
  * deviceKey() (upper case, spaces removed), enforced by a unique index.
  */
-import { and, asc, count, eq, ilike, ne, or, sql } from "drizzle-orm";
+import { and, asc, count, eq, ilike, inArray, ne, notInArray, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { deviceModels, inventoryAuditLogs, inventoryItems, tickets } from "@/db/schema";
+import { deviceModels, inventoryAuditLogs, inventoryItemDevices, inventoryItems, tickets } from "@/db/schema";
 import { deviceKey, deviceLabel, tidy, type DeviceParts } from "@/lib/devices";
 import type { Actor } from "../access";
 
@@ -102,6 +102,8 @@ export async function mergeDevices(actor: Actor, fromId: string, intoId: string)
       tx.query.deviceModels.findFirst({ where: eq(deviceModels.id, intoId) }),
     ]);
     if (!from || !into) return { ok: false, message: "Device not found." };
+    // Parts that fit the old entry now fit the kept one (its own links cascade away on delete).
+    await tx.execute(sql`insert into inventory_item_devices (item_id, device_model_id) select item_id, ${intoId}::uuid from inventory_item_devices where device_model_id = ${fromId}::uuid on conflict do nothing`);
     const movedItems = await tx.update(inventoryItems).set({ deviceModelId: intoId }).where(eq(inventoryItems.deviceModelId, fromId)).returning({ id: inventoryItems.id });
     const movedJobs = await tx.update(tickets).set({ deviceModelId: intoId }).where(eq(tickets.deviceModelId, fromId)).returning({ id: tickets.id });
     await tx.delete(deviceModels).where(eq(deviceModels.id, fromId));
@@ -121,7 +123,7 @@ export async function deleteDevice(actor: Actor, id: string): Promise<{ ok: bool
     const cur = await tx.query.deviceModels.findFirst({ where: eq(deviceModels.id, id) });
     if (!cur) return { ok: false, message: "Device not found." };
     const [[items], [jobs]] = await Promise.all([
-      tx.select({ n: count() }).from(inventoryItems).where(eq(inventoryItems.deviceModelId, id)),
+      tx.select({ n: count() }).from(inventoryItemDevices).where(eq(inventoryItemDevices.deviceModelId, id)),
       tx.select({ n: count() }).from(tickets).where(eq(tickets.deviceModelId, id)),
     ]);
     if (items.n || jobs.n)
@@ -145,6 +147,8 @@ function wordsMatch(q: string) {
   );
 }
 
+// Counts below name device_models.id in full: in a single-table select drizzle prints a bare "id", which a subquery reads as its own.
+
 /** Intake / inventory autocomplete. Matches "iphone 13", "apple 13 pro", "A54"… */
 export async function searchDeviceModels(q: string, limit = 12) {
   const rows = await db
@@ -153,7 +157,7 @@ export async function searchDeviceModels(q: string, limit = 12) {
       brand: deviceModels.brand,
       deviceType: deviceModels.deviceType,
       model: deviceModels.model,
-      parts: sql<number>`(select count(*)::int from ${inventoryItems} where ${inventoryItems.deviceModelId} = ${deviceModels.id} and ${inventoryItems.isActive})`,
+      parts: sql<number>`(select count(*)::int from inventory_item_devices f join inventory_items i on i.id = f.item_id where f.device_model_id = device_models.id and i.is_active)`,
     })
     .from(deviceModels)
     .where(wordsMatch(q))
@@ -173,9 +177,9 @@ export async function listDeviceModels(q = "") {
       deviceType: deviceModels.deviceType,
       model: deviceModels.model,
       createdAt: deviceModels.createdAt,
-      items: sql<number>`(select count(*)::int from ${inventoryItems} where ${inventoryItems.deviceModelId} = ${deviceModels.id} and ${inventoryItems.isActive})`,
-      units: sql<number>`(select coalesce(sum(${inventoryItems.quantity}), 0)::int from ${inventoryItems} where ${inventoryItems.deviceModelId} = ${deviceModels.id} and ${inventoryItems.isActive})`,
-      jobs: sql<number>`(select count(*)::int from ${tickets} where ${tickets.deviceModelId} = ${deviceModels.id})`,
+      items: sql<number>`(select count(*)::int from inventory_item_devices f join inventory_items i on i.id = f.item_id where f.device_model_id = device_models.id and i.is_active)`,
+      units: sql<number>`(select coalesce(sum(i.quantity), 0)::int from inventory_item_devices f join inventory_items i on i.id = f.item_id where f.device_model_id = device_models.id and i.is_active)`,
+      jobs: sql<number>`(select count(*)::int from tickets t where t.device_model_id = device_models.id)`,
     })
     .from(deviceModels)
     .where(wordsMatch(q))
@@ -187,3 +191,21 @@ export const deviceOr = (q: string) => {
   const like = `%${q.replace(/[%_]/g, "\\$&")}%`;
   return or(ilike(deviceModels.brand, like), ilike(deviceModels.model, like), ilike(deviceModels.deviceType, like));
 };
+
+/**
+ * Set every device model a part fits. The first becomes its main device (used for
+ * grouping); the free-text "compatible with" follows the list so search still finds it.
+ */
+export async function setItemDevices(tx: Exec, itemId: string, ids: string[]) {
+  const unique = [...new Set(ids)];
+  const found = unique.length ? await tx.select().from(deviceModels).where(inArray(deviceModels.id, unique)) : [];
+  if (found.length !== unique.length) throw new DeviceError("One of the device models no longer exists. Reload and pick again.");
+  const ordered = unique.map((id) => found.find((d) => d.id === id)!);
+  await tx.delete(inventoryItemDevices).where(and(eq(inventoryItemDevices.itemId, itemId), unique.length ? notInArray(inventoryItemDevices.deviceModelId, unique) : undefined));
+  if (unique.length) await tx.insert(inventoryItemDevices).values(unique.map((deviceModelId) => ({ itemId, deviceModelId }))).onConflictDoNothing();
+  await tx
+    .update(inventoryItems)
+    .set({ deviceModelId: unique[0] ?? null, ...(ordered.length && { compatibleWith: ordered.map((d) => `${d.deviceType} ${d.model}`).join(", ") }) })
+    .where(eq(inventoryItems.id, itemId));
+  return ordered;
+}

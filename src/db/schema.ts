@@ -442,6 +442,19 @@ export const inventoryItems = pgTable(
   ],
 );
 
+/**
+ * Every device model a part fits (a battery for iPhone 12 and iPhone 12 Pro).
+ * inventory_items.device_model_id is the main one and a trigger keeps it in this list.
+ */
+export const inventoryItemDevices = pgTable(
+  "inventory_item_devices",
+  {
+    itemId: uuid("item_id").notNull().references(() => inventoryItems.id, { onDelete: "cascade" }),
+    deviceModelId: uuid("device_model_id").notNull().references(() => deviceModels.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.itemId, t.deviceModelId] }), index("inventory_item_devices_device_idx").on(t.deviceModelId)],
+);
+
 export const inventoryMovements = pgTable(
   "inventory_movements",
   {
@@ -736,6 +749,7 @@ export const ticketPartsRelations = relations(ticketParts, ({ one }) => ({
 export const inventoryItemsRelations = relations(inventoryItems, ({ one, many }) => ({
   branch: one(branches, { fields: [inventoryItems.branchId], references: [branches.id] }),
   deviceModel: one(deviceModels, { fields: [inventoryItems.deviceModelId], references: [deviceModels.id] }),
+  fits: many(inventoryItemDevices),
   movements: many(inventoryMovements),
   units: many(stockUnits),
 }));
@@ -760,6 +774,11 @@ export const qaReviewsRelations = relations(qaReviews, ({ one }) => ({
 export const paymentsRelations = relations(payments, ({ one }) => ({
   ticket: one(tickets, { fields: [payments.ticketId], references: [tickets.id] }),
   receivedBy: one(users, { fields: [payments.receivedById], references: [users.id] }),
+}));
+
+export const inventoryItemDevicesRelations = relations(inventoryItemDevices, ({ one }) => ({
+  item: one(inventoryItems, { fields: [inventoryItemDevices.itemId], references: [inventoryItems.id] }),
+  deviceModel: one(deviceModels, { fields: [inventoryItemDevices.deviceModelId], references: [deviceModels.id] }),
 }));
 
 export const inventoryMovementsRelations = relations(inventoryMovements, ({ one }) => ({

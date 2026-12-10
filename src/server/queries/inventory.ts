@@ -4,6 +4,12 @@ import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
 import { branches, customers, deviceModels, inventoryAuditLogs, inventoryItems, inventoryMovements, stockUnits, ticketParts, tickets, users } from "@/db/schema";
 import { fitScore } from "@/lib/inventory";
+
+/** Device models a part fits, as JSON (from inventory_item_devices). */
+const fitsJson = sql<{ id: string; brand: string; deviceType: string; model: string }[]>`coalesce((
+  select json_agg(json_build_object('id', dm.id, 'brand', dm.brand, 'deviceType', dm.device_type, 'model', dm.model) order by dm.brand, dm.device_type, dm.model)
+  from inventory_item_devices f join device_models dm on dm.id = f.device_model_id where f.item_id = inventory_items.id), '[]'::json)`;
+const fitsDevice = (id: string) => sql`exists (select 1 from inventory_item_devices f where f.item_id = inventory_items.id and f.device_model_id = ${id})`;
 import { deviceLabel } from "../services/devices";
 
 export type InventoryFilter = {
@@ -25,7 +31,7 @@ export async function listInventory(f: InventoryFilter = {}) {
   if (f.branchId) where.push(eq(inventoryItems.branchId, f.branchId));
   if (f.kind) where.push(eq(inventoryItems.kind, f.kind));
   if (f.category) where.push(eq(inventoryItems.category, f.category));
-  if (f.deviceModelId) where.push(eq(inventoryItems.deviceModelId, f.deviceModelId));
+  if (f.deviceModelId) where.push(fitsDevice(f.deviceModelId));
   if (!f.includeInactive) where.push(eq(inventoryItems.isActive, true));
   if (f.low) where.push(lte(inventoryItems.quantity, inventoryItems.reorderLevel));
   const q = f.q?.trim();
@@ -38,7 +44,7 @@ export async function listInventory(f: InventoryFilter = {}) {
         ilike(inventoryItems.category, like),
         ilike(inventoryItems.sku, like),
         ilike(inventoryItems.brand, like),
-        ilike(sql`${deviceModels.brand} || ' ' || ${deviceModels.deviceType} || ' ' || ${deviceModels.model}`, like),
+        sql`exists (select 1 from inventory_item_devices f join device_models dm on dm.id = f.device_model_id where f.item_id = inventory_items.id and (dm.brand || ' ' || dm.device_type || ' ' || dm.model) ilike ${like})`,
         sql`exists (select 1 from ${stockUnits} su where su.item_id = ${inventoryItems.id} and (su.product_code ilike ${like} or su.batch_no ilike ${like}))`,
       ),
     );
@@ -66,6 +72,7 @@ export async function listInventory(f: InventoryFilter = {}) {
       deviceBrand: deviceModels.brand,
       deviceType: deviceModels.deviceType,
       deviceModel: deviceModels.model,
+      fits: fitsJson,
       batches: sql<number>`(select count(distinct su.batch_no)::int from ${stockUnits} su where su.item_id = ${inventoryItems.id} and su.status = 'in_stock')`,
     })
     .from(inventoryItems)
@@ -78,6 +85,7 @@ export async function listInventory(f: InventoryFilter = {}) {
   return rows.map((r) => ({
     ...r,
     deviceLabel: r.deviceBrand && r.deviceType && r.deviceModel ? deviceLabel({ brand: r.deviceBrand, deviceType: r.deviceType, model: r.deviceModel }) : null,
+    fits: r.fits.map((d) => ({ ...d, label: deviceLabel(d) })),
   }));
 }
 
@@ -104,7 +112,7 @@ export function groupInventory(rows: InventoryRow[]) {
 export async function getInventoryItem(id: string) {
   const item = await db.query.inventoryItems.findFirst({
     where: eq(inventoryItems.id, id),
-    with: { branch: { columns: { id: true, name: true } }, deviceModel: true },
+    with: { branch: { columns: { id: true, name: true } }, deviceModel: true, fits: { with: { deviceModel: true } } },
   });
   if (!item) return null;
   const [movements, units, audit] = await Promise.all([
@@ -173,13 +181,14 @@ export async function inventoryForTicket(t: { branchId: string; brand: string; d
       location: inventoryItems.location,
       sellPrice: inventoryItems.sellPrice,
       quantity: inventoryItems.quantity,
-      deviceModelId: inventoryItems.deviceModelId,
+      fitsJob: t.deviceModelId ? sql<boolean>`${fitsDevice(t.deviceModelId)}` : sql<boolean>`false`,
     })
     .from(inventoryItems)
     .where(and(eq(inventoryItems.branchId, t.branchId), eq(inventoryItems.isActive, true), eq(inventoryItems.kind, "component")))
     .limit(400);
   return rows
-    .map(({ deviceModelId, ...r }) => ({ ...r, fit: t.deviceModelId && deviceModelId === t.deviceModelId ? 3 : fitScore(r, t) }))
+    // Linked to the job's device model = exact fit; otherwise fall back to matching the text.
+    .map(({ fitsJob, ...r }) => ({ ...r, fit: fitsJob ? 3 : fitScore(r, t) }))
     .sort((a, b) => b.fit - a.fit || Number(b.quantity > 0) - Number(a.quantity > 0) || a.category.localeCompare(b.category) || a.name.localeCompare(b.name));
 }
 
@@ -283,18 +292,22 @@ export type DeviceStockGroup = {
 /** Device model → component category → items: the device-first inventory view. Unlinked parts come last. */
 export function groupByDevice(rows: InventoryRow[]): DeviceStockGroup[] {
   const byDevice = new Map<string, InventoryRow[]>();
+  const labels = new Map<string, { label: string; brand: string }>();
+  // A part that fits several models shows under each of them.
   for (const r of rows) {
-    const key = r.deviceModelId ?? "_none";
-    byDevice.set(key, [...(byDevice.get(key) ?? []), r]);
+    for (const d of r.fits.length ? r.fits : [null]) {
+      const key = d?.id ?? "_none";
+      if (d) labels.set(d.id, { label: d.label, brand: d.brand });
+      byDevice.set(key, [...(byDevice.get(key) ?? []), r]);
+    }
   }
   const groups = [...byDevice.entries()].map(([key, items]) => {
     const cats = new Map<string, InventoryRow[]>();
     for (const r of items) cats.set(r.category, [...(cats.get(r.category) ?? []), r]);
-    const first = items[0];
     return {
       deviceModelId: key === "_none" ? null : key,
-      label: key === "_none" ? "Not linked to a device model" : (first.deviceLabel ?? "Device"),
-      brand: key === "_none" ? "" : (first.deviceBrand ?? ""),
+      label: key === "_none" ? "Not linked to a device model" : (labels.get(key)?.label ?? "Device"),
+      brand: key === "_none" ? "" : (labels.get(key)?.brand ?? ""),
       count: items.length,
       units: items.reduce((a, r) => a + r.quantity, 0),
       low: items.filter((r) => r.quantity <= r.reorderLevel).length,

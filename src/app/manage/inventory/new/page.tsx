@@ -32,7 +32,7 @@ export default async function NewInventoryItem({ searchParams }: PageProps<"/man
         <InventoryItemForm
           action={saveInventoryItem.bind(null, null)}
           branches={branches}
-          values={{ branchId: actor.branchId ?? undefined, ...(device && { deviceModelId: device.id, device, brand: device.brand }) }}
+          values={{ branchId: actor.branchId ?? undefined, ...(device && { fits: [{ id: device.id, label: deviceLabel(device) }], brand: device.brand }) }}
           isNew
         />
       </Card>

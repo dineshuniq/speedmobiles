@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { DevicePicker, type DeviceValue } from "@/components/desk/device-picker";
+import { DeviceMultiPicker } from "@/components/desk/device-picker";
 import { ActionForm, SubmitButton, useFieldErrors } from "@/components/ui/action-form";
 import { Field, Input, Select, Textarea } from "@/components/ui/form";
 import { INVENTORY_CATEGORIES, PART_GRADES } from "@/lib/inventory";
@@ -11,8 +11,8 @@ import type { ActionState } from "@/server/actions/tickets";
 export type ItemValues = {
   branchId?: string;
   kind?: "component" | "device";
-  deviceModelId?: string | null;
-  device?: { brand: string; deviceType: string; model: string } | null;
+  /** Device models the part fits; the first is its main one. */
+  fits?: { id: string; label: string }[];
   name?: string;
   category?: string;
   brand?: string | null;
@@ -50,12 +50,7 @@ export function InventoryItemForm({
 function Fields({ v, branches, isNew }: { v: ItemValues; branches: { id: string; name: string }[]; isNew?: boolean }) {
   const e = useFieldErrors();
   const [kind, setKind] = useState(v.kind ?? "component");
-  const [device, setDevice] = useState<DeviceValue>({
-    id: v.deviceModelId ?? null,
-    brand: v.device?.brand ?? "",
-    deviceType: v.device?.deviceType ?? "",
-    model: v.device?.model ?? "",
-  });
+  const [fits, setFits] = useState(v.fits ?? []);
   const f = (name: keyof ItemValues | "initialQuantity", label: string, props: React.ComponentProps<"input"> = {}, hint?: string) => (
     <Field label={label} htmlFor={name} error={e[name]} hint={hint}>
       <Input id={name} name={name} defaultValue={(v[name as keyof ItemValues] as string | number | null | undefined) ?? ""} {...props} />
@@ -108,12 +103,19 @@ function Fields({ v, branches, isNew }: { v: ItemValues; branches: { id: string;
             ))}
           </Select>
         </Field>
-        <Field label="Device (catalogue)" error={e.deviceModelId} className="sm:col-span-2" hint={device.id ? `${device.brand} ${device.deviceType} ${device.model} — same list the front desk uses at intake.` : "Link the exact device this part is for; jobs for that device see it first."}>
-          <DevicePicker value={device} onChange={setDevice} />
+        <Field
+          label={kind === "component" ? "Fits these device models" : "Device model"}
+          error={e.deviceModelIds}
+          className="sm:col-span-2"
+          hint={
+            kind === "component"
+              ? "Add every model it fits (a battery for iPhone 12 and iPhone 12 Pro). Jobs for those models see it first. Optional for accessories. Not in the list? Add it from the search."
+              : "The handset this stock entry is."
+          }
+        >
+          <input type="hidden" name="deviceModelsSent" value="1" />
+          <DeviceMultiPicker value={fits} onChange={setFits} invalid={!!e.deviceModelIds} />
         </Field>
-        <div className="sm:col-span-2">
-          {f("compatibleWith", "Also fits", { placeholder: "iPhone 13, iPhone 13 Pro" }, "Technicians see matching parts first for these models.")}
-        </div>
         {f("costPrice", "Cost price ₹", { inputMode: "decimal", placeholder: "2,400" })}
         {f("sellPrice", "Selling price ₹", { inputMode: "decimal", placeholder: "3,800" }, "Used as the price when fitted on a job.")}
         {isNew && f("initialQuantity", "Opening stock", { type: "number", min: 0, max: 500, defaultValue: "0" } as React.ComponentProps<"input">)}

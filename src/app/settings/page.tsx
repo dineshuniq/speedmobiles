@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
-import { SETTINGS_PAGES } from "@/components/settings/settings-nav";
+import { SETTINGS_PAGES } from "@/lib/settings-pages";
 import { PageHeader } from "@/components/ui/card";
 import { getActor } from "@/server/access";
 

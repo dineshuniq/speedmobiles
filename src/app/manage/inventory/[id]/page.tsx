@@ -5,6 +5,7 @@ import { InventoryItemForm, ReceiveStockForm, WriteOffForm } from "@/components/
 import { ActionForm, SubmitButton } from "@/components/ui/action-form";
 import { Card, CardHeader, EmptyState, PageHeader } from "@/components/ui/card";
 import { Pill } from "@/components/ui/status";
+import { deviceLabel } from "@/lib/devices";
 import { MOVEMENT_LABEL } from "@/lib/inventory";
 import { cn, fmtDate, fmtDateTime, formatINR, paiseToRupeesInput } from "@/lib/utils";
 import { deleteInventoryItem, receiveStock, saveInventoryItem, setInventoryActive, writeOffStock } from "@/server/actions/inventory";
@@ -27,6 +28,10 @@ export default async function InventoryItemPage({ params }: PageProps<"/manage/i
   const margin = item.sellPrice != null && item.costPrice != null ? item.sellPrice - item.costPrice : null;
   const inStock = item.units.filter((u) => u.status === "in_stock");
 
+  // Main device first, then the rest A→Z.
+  const fits = item.fits
+    .map((f) => ({ id: f.deviceModelId, label: deviceLabel(f.deviceModel) }))
+    .sort((a, b) => Number(b.id === item.deviceModelId) - Number(a.id === item.deviceModelId) || a.label.localeCompare(b.label, undefined, { numeric: true }));
   return (
     <>
       <Link href="/manage/inventory" className="text-[13px] text-muted hover:text-ink">← Inventory</Link>
@@ -34,7 +39,7 @@ export default async function InventoryItemPage({ params }: PageProps<"/manage/i
         <PageHeader
           eyebrow={`${item.branch.name} · ${item.category}`}
           title={item.name}
-          description={item.deviceModel ? `For ${item.deviceModel.brand} ${item.deviceModel.deviceType} ${item.deviceModel.model}` : item.compatibleWith ? `Fits ${item.compatibleWith}` : undefined}
+          description={fits.length ? `Fits ${fits.map((d) => d.label).join(", ")}` : item.compatibleWith ? `Fits ${item.compatibleWith} (not linked to a device model yet)` : undefined}
           actions={!item.isActive ? <Pill tone="muted">Inactive</Pill> : isLow ? <Pill tone="bad">Low stock</Pill> : <Pill tone="ok">In stock</Pill>}
         />
       </div>
@@ -87,7 +92,7 @@ export default async function InventoryItemPage({ params }: PageProps<"/manage/i
               branches={branches}
               values={{
                 ...item,
-                device: item.deviceModel,
+                fits,
                 costPrice: paiseToRupeesInput(item.costPrice),
                 sellPrice: paiseToRupeesInput(item.sellPrice),
               }}

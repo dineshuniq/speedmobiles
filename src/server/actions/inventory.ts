@@ -5,12 +5,12 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/db";
-import { deviceModels, inventoryAuditLogs, inventoryItems, inventoryMovements, stockUnits, ticketParts } from "@/db/schema";
+import { deviceModels, inventoryAuditLogs, inventoryItemDevices, inventoryItems, inventoryMovements, stockUnits, ticketParts } from "@/db/schema";
 import { deviceLabel } from "@/lib/devices";
 import { STOCK_ROLES } from "@/lib/permissions";
 import { rupeesToPaise } from "@/lib/utils";
 import { getActor } from "../access";
-import { findOrCreateDeviceModel } from "../services/devices";
+import { DeviceError, findOrCreateDeviceModel, setItemDevices } from "../services/devices";
 import { canManageStock, fitStockOnTicket, importInventoryCore, stockInCore, stockInTx, StockError, writeOffCore, type ImportResult } from "../services/inventory";
 import type { ActionState } from "./tickets";
 
@@ -54,7 +54,14 @@ export async function saveInventoryItemCore(id: string | null, form: FormData): 
   const { initialQuantity, costPrice, sellPrice, batchNo, supplier, ...d } = p.data;
   if (!canManageStock(actor, d.branchId)) return { ok: false, message: "You can't manage stock at that branch." };
   if (initialQuantity && !batchNo) return { ok: false, message: "Opening stock needs a batch number.", errors: { batchNo: ["Required with opening stock."] } };
-  const values = { ...d, costPrice: rupeesToPaise(costPrice), sellPrice: rupeesToPaise(sellPrice) };
+  // The web form sends the full list of models the part fits (deviceModelIds); older clients send one deviceModelId.
+  const multi = form.has("deviceModelsSent");
+  const fitIds = multi ? form.getAll("deviceModelIds").map(String).filter((v) => /^[0-9a-f-]{36}$/i.test(v)) : [];
+  // Universal stock (cables, tools) may fit everything, so only real parts must name their models.
+  if (multi && d.kind === "component" && !["Accessory", "Other"].includes(d.category) && !fitIds.length)
+    return { ok: false, message: "Pick at least one device model this part fits.", errors: { deviceModelIds: ["Pick the models it fits, e.g. iPhone 12 and iPhone 12 Pro."] } };
+  const { deviceModelId, compatibleWith, ...rest } = d;
+  const values = { ...rest, ...(!multi && { deviceModelId, compatibleWith }), costPrice: rupeesToPaise(costPrice), sellPrice: rupeesToPaise(sellPrice) };
 
   if (id) {
     const cur = await db.query.inventoryItems.findFirst({ where: eq(inventoryItems.id, id) });
@@ -73,6 +80,12 @@ export async function saveInventoryItemCore(id: string | null, form: FormData): 
       await db.transaction(async (tx) => {
         const before = await tx.query.inventoryItems.findFirst({ where: eq(inventoryItems.id, id) });
         await tx.update(inventoryItems).set(values).where(eq(inventoryItems.id, id));
+        if (multi) {
+          const beforeFits = (await tx.query.inventoryItemDevices.findMany({ where: eq(inventoryItemDevices.itemId, id) })).map((f) => f.deviceModelId).sort();
+          const fits = await setItemDevices(tx, id, fitIds);
+          if (beforeFits.join() !== [...fitIds].sort().join())
+            await tx.insert(inventoryAuditLogs).values({ action: "item_updated", itemId: id, branchId: d.branchId, summary: `${d.name} now fits ${fits.map(deviceLabel).join(", ") || "no device model"}`, details: { fits: fitIds }, authorId: actor.id });
+        }
         const changed = Object.fromEntries(
           Object.entries(values).filter(([k, v]) => (before as Record<string, unknown>)[k] !== v).map(([k, v]) => [k, { from: (before as Record<string, unknown>)[k] ?? null, to: v }]),
         );
@@ -85,6 +98,7 @@ export async function saveInventoryItemCore(id: string | null, form: FormData): 
     }
     const created = await db.transaction(async (tx) => {
       const [row] = await tx.insert(inventoryItems).values({ ...values, quantity: 0 }).returning({ id: inventoryItems.id });
+      if (multi) await setItemDevices(tx, row.id, fitIds);
       await tx.insert(inventoryAuditLogs).values({ action: "item_created", itemId: row.id, branchId: d.branchId, summary: `Created ${d.name}`, details: values, authorId: actor.id });
       if (initialQuantity) {
         await stockInTx(tx, actor, row.id, { quantity: initialQuantity, batchNo: batchNo!, supplier, note: "Opening stock" });
@@ -94,7 +108,7 @@ export async function saveInventoryItemCore(id: string | null, form: FormData): 
     refresh();
     return { ok: true, message: "Item added.", id: created };
   } catch (e) {
-    if (e instanceof StockError) return { ok: false, message: e.message };
+    if (e instanceof StockError || e instanceof DeviceError) return { ok: false, message: e.message };
     throw e;
   }
 }
@@ -209,7 +223,7 @@ export async function linkItemToDevice(itemId: string, deviceModelId: string): P
   const device = await db.query.deviceModels.findFirst({ where: eq(deviceModels.id, deviceModelId) });
   if (!device) return { ok: false, message: "Device not found." };
   await db.transaction(async (tx) => {
-    await tx.update(inventoryItems).set({ deviceModelId }).where(eq(inventoryItems.id, itemId));
+    await setItemDevices(tx, itemId, [deviceModelId]);
     await tx.insert(inventoryAuditLogs).values({
       action: "item_updated",
       itemId,

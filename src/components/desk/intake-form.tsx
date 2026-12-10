@@ -1,12 +1,10 @@
 "use client";
 
 import { LockKeyhole, Printer, Tag, UserRoundCheck } from "lucide-react";
-import { useState, useTransition } from "react";
+import { useId, useState, useTransition } from "react";
 import { ActionForm, SubmitButton, useActionResult, useFieldErrors } from "@/components/ui/action-form";
 import { Field, FormMessage, Input, Select } from "@/components/ui/form";
 import {
-  BRAND_SUGGESTIONS,
-  DEVICE_SUGGESTIONS,
   SERVICE_TYPE_LABEL,
   emptyChecklist,
   normalizeMobile,
@@ -20,7 +18,7 @@ import { IssueBlocks } from "./issue-blocks";
 
 const CONDITION_HINTS = ["No physical damage", "Screen scratched", "Screen cracked", "Back glass cracked", "Frame dented", "Signs of liquid damage", "SIM tray missing"] as const;
 const PROBLEM_HINTS = ["Display broken", "Not charging", "Battery drains fast", "Not powering on", "Speaker not working", "Mic not working", "Camera not working", "Network issue"] as const;
-import { PatternInput, SecretInput } from "./secure-inputs";
+import { NoAutofillInput, PatternInput, SecretInput } from "./secure-inputs";
 
 export type IntakeDefaults = {
   branchId?: string;
@@ -82,6 +80,7 @@ export function IntakeForm({
     productConfiguration: defaults.productConfiguration ?? "",
   });
   const branch = branches.find((b) => b.id === branchId);
+  const imeiId = `imei-${useId().replace(/[^a-z0-9]/gi, "")}`;
 
   function onMobile(v: string) {
     const m = normalizeMobile(v);
@@ -177,23 +176,28 @@ export function IntakeForm({
 
         {/* Device */}
         <Section n="2" title="Device" description="Pick from the catalogue so matching stock shows on the job — or create the device inline.">
-          <DevicePicker
-            className="mb-4"
-            value={{ id: device.id, brand: device.brand, deviceType: device.deviceType, model: device.model }}
-            onChange={(v) => setDevice((d) => ({ ...d, ...v }))}
-          />
+          <F name="deviceModelId" label="Device model" hint="Start typing (iPhone 13…) and pick from the list. Not there? Add it from the search; duplicates are blocked." className="mb-4">
+            <input type="hidden" name="deviceFromCatalogue" value="1" />
+            <input type="hidden" name="brand" value={device.brand} />
+            <input type="hidden" name="deviceType" value={device.deviceType} />
+            <input type="hidden" name="model" value={device.model} />
+            <DevicePicker
+              // A previous device without a catalogue link: start the search with its name.
+              key={device.id ?? `q:${device.brand} ${device.deviceType} ${device.model}`}
+              value={{ id: device.id, brand: device.brand, deviceType: device.deviceType, model: device.model }}
+              onChange={(v) => setDevice((d) => ({ ...d, ...v }))}
+              initialQuery={!device.id ? [device.brand, device.deviceType, device.model].filter(Boolean).join(" ") : undefined}
+            />
+          </F>
           <div className="grid gap-4 sm:grid-cols-3">
-            <F name="brand" label="Brand">
-              <Input id="brand" name="brand" list="brand-list" placeholder="Apple" required {...dev("brand")} />
-            </F>
-            <F name="deviceType" label="Device">
-              <Input id="deviceType" name="deviceType" list="device-list" placeholder="iPhone" required {...dev("deviceType")} />
-            </F>
-            <F name="model" label="Device model">
-              <Input id="model" name="model" placeholder="13 Pro" required {...dev("model")} />
-            </F>
-            <F name="serialNumber" label="Serial / IMEI" hint="Leave blank if not available">
-              <Input id="serialNumber" name="serialNumber" className="font-mono" {...dev("serialNumber")} />
+            <F name="serialNumber" htmlFor={imeiId} label="Serial / IMEI" hint="Leave blank if not available">
+              <NoAutofillInput
+                id={imeiId}
+                name="serialNumber"
+                className="font-mono"
+                value={device.serialNumber}
+                onChange={(v) => setDevice((d) => ({ ...d, serialNumber: v }))}
+              />
             </F>
             <F name="productConfiguration" label="Product configuration" hint="Storage, colour…" className="sm:col-span-2">
               <Input id="productConfiguration" name="productConfiguration" placeholder="128 GB · Midnight" {...dev("productConfiguration")} />
@@ -202,8 +206,6 @@ export function IntakeForm({
           <F name="condition" label="Condition of the product" hint="Type one point, press Enter. Each point can be edited or removed." className="mt-4">
             <IssueBlocks name="condition" defaultValue={defaults.condition} placeholder="e.g. Minor scratches on frame" suggestions={CONDITION_HINTS} />
           </F>
-          <datalist id="brand-list">{BRAND_SUGGESTIONS.map((b) => <option key={b} value={b} />)}</datalist>
-          <datalist id="device-list">{DEVICE_SUGGESTIONS.map((d) => <option key={d} value={d} />)}</datalist>
         </Section>
 
         {/* Security */}

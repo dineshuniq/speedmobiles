@@ -149,3 +149,38 @@ export function PatternPreview({ value, size = 96 }: { value: string; size?: num
     </svg>
   );
 }
+
+/**
+ * A field Chrome can neither autofill nor remember (IMEI / serial). Browsers key
+ * saved entries on the field's name or id, so the visible box has no name and a
+ * per-render id; the value is posted from a hidden input under the real name.
+ * It also stays read-only until focused, so nothing is filled on page load.
+ */
+export function NoAutofillInput({
+  name,
+  id,
+  value,
+  onChange,
+  className,
+  ...props
+}: Omit<React.ComponentProps<"input">, "name" | "value" | "onChange" | "id"> & { name: string; id: string; value: string; onChange: (v: string) => void }) {
+  const [armed, setArmed] = useState(false);
+  return (
+    <>
+      <input type="hidden" name={name} value={value} />
+      <Input
+        {...props}
+        id={id}
+        type="text"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        readOnly={!armed}
+        onFocus={() => setArmed(true)}
+        onBlur={() => setArmed(false)}
+        {...NO_AUTOFILL}
+        autoComplete="off"
+        className={className}
+      />
+    </>
+  );
+}

@@ -57,7 +57,7 @@ export default async function InventoryPage({ searchParams }: PageProps<"/manage
   };
 
   const drill = deviceId || unlinked;
-  const groups = groupByDevice(unlinked ? rows.filter((r) => !r.deviceModelId) : rows);
+  const groups = groupByDevice(unlinked ? rows.filter((r) => !r.fits.length) : rows).filter((g) => (!drill ? true : unlinked ? !g.deviceModelId : g.deviceModelId === deviceId));
   const title = device ? deviceLabel(device) : unlinked ? "Parts not linked to a device" : "Inventory";
 
   return (
@@ -178,7 +178,7 @@ function ItemRows({ items, linkable }: { items: InventoryRow[]; linkable?: boole
                   {!r.isActive && <Pill tone="muted">Inactive</Pill>}
                 </p>
                 <p className="truncate text-[12px] text-muted">
-                  {[r.grade, r.sku, r.batches ? `${r.batches} batch${r.batches === 1 ? "" : "es"} in stock` : null].filter(Boolean).join(" · ")}
+                  {[r.fits.length > 1 ? `Fits ${r.fits.map((d) => d.label).join(", ")}` : null, r.grade, r.sku, r.batches ? `${r.batches} batch${r.batches === 1 ? "" : "es"} in stock` : null].filter(Boolean).join(" · ")}
                 </p>
               </div>
               <p className="hidden text-[13px] text-muted md:block">
