@@ -3,7 +3,7 @@ import { and, asc, desc, eq, inArray, isNull, or } from "drizzle-orm";
 import { db } from "@/db";
 import { labelTemplates } from "@/db/schema";
 import { inlineIssues } from "@/lib/issues";
-import { cleanSpec, DEFAULT_LABEL, type LabelData, type LabelSpec } from "@/lib/labels";
+import { cleanSpec, DEFAULT_LABEL, toRotation, type LabelData, type LabelSpec } from "@/lib/labels";
 
 /** Templates visible to the viewer: global ones + their branches'. */
 export async function listLabelTemplates(scope: string[] | null) {
@@ -17,7 +17,7 @@ export async function listLabelTemplates(scope: string[] | null) {
 export type LabelTemplate = typeof labelTemplates.$inferSelect;
 
 /** The template to print with: branch default, else global default, else built-in. */
-export async function defaultLabelFor(branchId: string): Promise<Pick<LabelTemplate, "name" | "widthMm" | "heightMm" | "gapMm" | "dpi" | "fields" | "multiLabel" | "copies" | "labelsAcross" | "labelsDown" | "colGapMm" | "rowGapMm"> & { id: string | null }> {
+export async function defaultLabelFor(branchId: string): Promise<Pick<LabelTemplate, "name" | "widthMm" | "heightMm" | "gapMm" | "dpi" | "fields" | "multiLabel" | "copies" | "labelsAcross" | "labelsDown" | "colGapMm" | "rowGapMm" | "rotation"> & { id: string | null }> {
   const rows = await db
     .select()
     .from(labelTemplates)
@@ -64,8 +64,8 @@ export async function labelSpecFor(branchId: string, templateId: string | null |
   if (templateId && /^[0-9a-f-]{36}$/i.test(templateId)) {
     const all = await listLabelTemplates(scope);
     const t = all.find((x) => x.id === templateId && (x.branchId === null || x.branchId === branchId));
-    if (t) return { ...cleanSpec({ ...t, multiLabel: t.multiLabel === "fixed" ? "fixed" : "auto" }), id: t.id };
+    if (t) return { ...cleanSpec({ ...t, rotation: toRotation(t.rotation), multiLabel: t.multiLabel === "fixed" ? "fixed" : "auto" }), id: t.id };
   }
   const d = await defaultLabelFor(branchId);
-  return { ...cleanSpec({ ...d, multiLabel: d.multiLabel === "fixed" ? "fixed" : "auto" }), id: d.id };
+  return { ...cleanSpec({ ...d, rotation: toRotation(d.rotation), multiLabel: d.multiLabel === "fixed" ? "fixed" : "auto" }), id: d.id };
 }

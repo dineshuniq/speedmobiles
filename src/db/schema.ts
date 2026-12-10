@@ -628,6 +628,8 @@ export const labelTemplates = pgTable(
     labelsDown: integer("labels_down").notNull().default(1),
     colGapMm: doublePrecision("col_gap_mm").notNull().default(2),
     rowGapMm: doublePrecision("row_gap_mm").notNull().default(2),
+    /** Clockwise print angle: 0, 90, 180 or 270. */
+    rotation: integer("rotation").notNull().default(0),
     isDefault: boolean("is_default").notNull().default(false),
     createdById: text("created_by_id").references(() => users.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -637,6 +639,7 @@ export const labelTemplates = pgTable(
     check("label_templates_size", sql`${t.widthMm} between 10 and 120 and ${t.heightMm} between 10 and 300`),
     check("label_templates_copies", sql`${t.copies} between 1 and 6`),
     check("label_templates_grid", sql`${t.labelsAcross} between 1 and 4 and ${t.labelsDown} between 1 and 6`),
+    check("label_templates_rotation", sql`${t.rotation} in (0, 90, 180, 270)`),
   ],
 );
 

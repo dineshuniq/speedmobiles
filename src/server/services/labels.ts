@@ -3,7 +3,7 @@ import { and, eq, isNull, ne } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { labelTemplates } from "@/db/schema";
-import { cleanSpec, LABEL_FIELD_KEYS } from "@/lib/labels";
+import { cleanSpec, LABEL_FIELD_KEYS, toRotation } from "@/lib/labels";
 
 import { inScope, type Actor } from "../access";
 import type { ActionState } from "../actions/tickets";
@@ -41,6 +41,7 @@ export async function saveLabelTemplateCore(actor: Actor, id: string | null, for
     labelsDown: Number(s(form, "labelsDown") || 1),
     colGapMm: Number(s(form, "colGapMm") || 2),
     rowGapMm: Number(s(form, "rowGapMm") || 2),
+    rotation: toRotation(s(form, "rotation")),
   });
   const isDefault = form.get("isDefault") === "on" || form.get("isDefault") === "true";
 

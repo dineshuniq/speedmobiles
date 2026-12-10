@@ -1,0 +1,2 @@
+ALTER TABLE "label_templates" ADD COLUMN "rotation" integer DEFAULT 0 NOT NULL;--> statement-breakpoint
+ALTER TABLE "label_templates" ADD CONSTRAINT "label_templates_rotation" CHECK ("label_templates"."rotation" in (0, 90, 180, 270));

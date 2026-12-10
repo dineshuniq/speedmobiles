@@ -50,7 +50,7 @@ To reset every login to one password: `TEST_PASSWORD=... npx tsx scripts/reset-t
 | Who can do what on a ticket (role + branch scope; staff may work at several branches) | `ticketCaps` / `scopeOf` in `src/server/access.ts`, `src/lib/permissions.ts` |
 | Technician moves, QA lock / approve / reject, payments | `src/server/services/workflow.ts`; transitions in `TECH_TRANSITIONS` (`src/lib/job-sheet.ts`) |
 | Stock: Category → Device, batch + unique product code per unit, deduction in the same transaction as the work log, append-only audit (DB trigger) | `src/server/services/inventory.ts`, `drizzle/0005_manager_qc_labels.sql` |
-| TSC TTP-450 labels: per-branch templates, field checklist, auto-fit text, multiple labels per job; browser print (`/print/label/[id]`) or raw TSPL (`.prn`) | `src/lib/labels.ts`, `/manage/labels` |
+| TSC TTP-450 labels: per-branch templates, field checklist, auto-fit text, print angle, test print, multiple labels per job; browser print (`/print/label/[id]`) or raw TSPL (`.prn`) | `src/lib/labels.ts`, `/manage/labels` |
 | Internal stage → customer-facing status | `STAGE_TO_PUBLIC` in `src/lib/job-sheet.ts` |
 | Device password / pattern: AES-256-GCM, reveal is audited, erased 5 days after close | `src/lib/crypto-core.ts`, `src/server/purge.ts` |
 | Default printed T&C (overridable per branch) | `src/lib/terms.ts` |

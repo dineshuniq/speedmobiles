@@ -3,7 +3,7 @@ import Link from "next/link";
 import { LabelTemplateForm } from "@/components/manage/label-template-form";
 import { Card, CardHeader, PageHeader } from "@/components/ui/card";
 import { Pill } from "@/components/ui/status";
-import { DEFAULT_LABEL, LABEL_FIELDS } from "@/lib/labels";
+import { DEFAULT_LABEL, LABEL_FIELDS, toRotation } from "@/lib/labels";
 import { cn } from "@/lib/utils";
 import { getActor, inScope } from "@/server/access";
 import { listActiveBranches } from "@/server/queries/branches";
@@ -62,7 +62,7 @@ export default async function LabelSettingsPage({ searchParams }: PageProps<"/se
             branches={branches}
             values={
               editing
-                ? { ...editing, multiLabel: editing.multiLabel === "fixed" ? "fixed" : "auto" }
+                ? { ...editing, rotation: toRotation(editing.rotation), multiLabel: editing.multiLabel === "fixed" ? "fixed" : "auto" }
                 : { ...DEFAULT_LABEL, name: "", branchId: isAdmin ? null : (branches[0]?.id ?? null), isDefault: templates.length === 0 }
             }
           />

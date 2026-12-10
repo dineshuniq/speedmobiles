@@ -57,6 +57,13 @@
       "when": 1796808722719,
       "tag": "0007_part_fits_many_devices",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796900216228,
+      "tag": "0008_label_rotation",
+      "breakpoints": true
     }
   ]
 }

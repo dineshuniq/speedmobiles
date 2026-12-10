@@ -5,29 +5,15 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { Button, ButtonLink, buttonClass } from "@/components/ui/button";
-import type { LabelSpec } from "@/lib/labels";
-
-/**
- * Safety net for the no-clipping promise: if the printer font renders wider than the
- * layout engine estimated, shrink that block until every line fits its box.
- */
-function fitAll() {
-  document.querySelectorAll<HTMLElement>("[data-fit]").forEach((el) => {
-    let size = parseFloat(getComputedStyle(el).fontSize);
-    const lines = Array.from(el.children) as HTMLElement[];
-    const tooWide = () => lines.some((l) => l.scrollWidth > el.clientWidth + 0.5);
-    for (let i = 0; i < 30 && tooWide(); i++) {
-      size *= 0.95;
-      el.style.fontSize = `${size}px`;
-    }
-  });
-}
+import { fitLabels } from "@/components/labels/label-sheets";
+import { LABEL_ROTATIONS, type LabelRotation, type LabelSpec } from "@/lib/labels";
 
 export function LabelToolbar({
   ticketId,
   jobSheetNo,
   auto,
   spec,
+  savedRotation,
   copies,
   autoCopies,
   labelsPerSet,
@@ -38,6 +24,8 @@ export function LabelToolbar({
   jobSheetNo: string;
   auto: boolean;
   spec: LabelSpec & { id: string | null };
+  /** The template's own angle; the page can override it for one print. */
+  savedRotation: LabelRotation;
   copies: number;
   autoCopies: number;
   labelsPerSet: number;
@@ -47,19 +35,21 @@ export function LabelToolbar({
   const router = useRouter();
 
   useEffect(() => {
-    fitAll();
+    fitLabels();
     if (!auto) return;
     const t = setTimeout(() => window.print(), 450); // let fonts settle
     return () => clearTimeout(t);
   }, [auto]);
 
+  const angle: Record<string, string> = spec.rotation !== savedRotation ? { angle: String(spec.rotation) } : {};
   const go = (k: string, v: string | null) => {
-    const q = new URLSearchParams({ ...(spec.id ? { template: spec.id } : {}), ...(copies !== autoCopies ? { copies: String(copies) } : {}) });
+    const q = new URLSearchParams({ ...(spec.id ? { template: spec.id } : {}), ...(copies !== autoCopies ? { copies: String(copies) } : {}), ...angle });
+    if (k === "template") q.delete("angle"); // each template has its own angle
     if (v) q.set(k, v);
     else q.delete(k);
     router.replace(`/print/label/${ticketId}?${q}`);
   };
-  const tspl = `/print/label/${ticketId}/tspl?${new URLSearchParams({ ...(spec.id ? { template: spec.id } : {}), copies: String(copies) })}`;
+  const tspl = `/print/label/${ticketId}/tspl?${new URLSearchParams({ ...(spec.id ? { template: spec.id } : {}), copies: String(copies), ...angle })}`;
 
   return (
     <div className="no-print mx-auto mb-6 flex max-w-[720px] flex-col gap-4 px-4">
@@ -103,6 +93,16 @@ export function LabelToolbar({
             ))}
           </select>
         </label>
+        <label className="flex items-center gap-2">
+          <span className="text-muted">Print angle</span>
+          <select value={spec.rotation} onChange={(e) => go("angle", e.target.value === String(savedRotation) ? null : e.target.value)} className="h-8 rounded-lg border border-line bg-surface px-2">
+            {LABEL_ROTATIONS.map((r) => (
+              <option key={r} value={r}>
+                {r}°{r === savedRotation ? " (template)" : ""}
+              </option>
+            ))}
+          </select>
+        </label>
         <span className="text-muted">
           {spec.widthMm} × {spec.heightMm} mm · gap {spec.gapMm} mm · {spec.dpi} dpi
           {labelsPerSet > 1 ? ` · content runs over ${labelsPerSet} labels` : ""}
@@ -112,8 +112,8 @@ export function LabelToolbar({
         </Link>}
       </div>
       <p className="text-[12px] text-subtle">
-        In the print dialog choose the TSC TTP-450 (or your label printer), set margins to None and scale to 100%. The paper size is
-        taken from the template.
+        In the print dialog choose your label printer, a paper size that matches the label, Portrait layout and scale 100%. If the print
+        still comes out turned, change the print angle here; save it on the template to keep it.
       </p>
     </div>
   );

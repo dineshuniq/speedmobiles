@@ -52,7 +52,14 @@ export type LabelSpec = {
   /** Space between labels on a sheet. gapMm is the gap between sheets on the roll. */
   colGapMm: number;
   rowGapMm: number;
+  /** Clockwise turn of the whole sheet when printing, for printers that feed or rotate the other way. */
+  rotation: LabelRotation;
 };
+
+export const LABEL_ROTATIONS = [0, 90, 180, 270] as const;
+export type LabelRotation = (typeof LABEL_ROTATIONS)[number];
+/** A valid angle, or `fallback` for anything else. */
+export const toRotation = (v: unknown, fallback: LabelRotation = 0): LabelRotation => LABEL_ROTATIONS.find((r) => String(r) === String(v)) ?? fallback;
 
 /** Widest sheet a TSC TTP-450 class printer takes (print width 104 mm, media up to ~118 mm). */
 export const MAX_SHEET_WIDTH_MM = 118;
@@ -78,6 +85,7 @@ export const DEFAULT_LABEL: LabelSpec = {
   labelsDown: 1,
   colGapMm: 2,
   rowGapMm: 2,
+  rotation: 0,
 };
 
 /** Laptops (device + charger) get two labels when the template is in auto mode. */
@@ -253,6 +261,19 @@ export function sheetSize(spec: LabelSpec) {
   };
 }
 
+/** Sheet size after the print angle: a quarter turn swaps width and height. */
+export function turnedSheet(spec: LabelSpec) {
+  const { widthMm, heightMm } = sheetSize(spec);
+  return spec.rotation % 180 ? { widthMm: heightMm, heightMm: widthMm } : { widthMm, heightMm };
+}
+
+/** CSS transform (origin top left) that turns a w × h box and keeps it at the top left of the turned sheet. */
+export function turnTransform(rotation: LabelRotation, w: number, h: number, unit: "mm" | "px") {
+  if (rotation === 0) return undefined;
+  const [x, y] = rotation === 90 ? [h, 0] : rotation === 180 ? [w, h] : [0, w];
+  return `translate(${x}${unit}, ${y}${unit}) rotate(${rotation}deg)`;
+}
+
 export type SheetSlot = { x: number; y: number; page: LabelPage; copy: number };
 export type LabelSheet = { widthMm: number; heightMm: number; slots: SheetSlot[] };
 
@@ -294,9 +315,14 @@ export function toTspl(spec: LabelSpec, data: LabelData, copies = 1): string {
   const pages = layoutLabels(spec, data);
   const sheets = packSheets(spec, pages, Math.min(6, Math.max(1, copies)));
   const sheet = sheetSize(spec);
+  const turned = turnedSheet(spec);
+  const r = spec.rotation;
   const d = (mm: number) => dots(mm, spec.dpi);
+  /** "x,y" in dots on the turned sheet. TSPL turns text and barcodes clockwise about this point. */
+  const at = (x: number, y: number) =>
+    r === 90 ? `${d(sheet.heightMm) - y},${x}` : r === 180 ? `${d(sheet.widthMm) - x},${d(sheet.heightMm) - y}` : r === 270 ? `${y},${d(sheet.widthMm) - x}` : `${x},${y}`;
   const out = [
-    `SIZE ${sheet.widthMm} mm, ${sheet.heightMm} mm`,
+    `SIZE ${turned.widthMm} mm, ${turned.heightMm} mm`,
     `GAP ${spec.gapMm} mm, 0 mm`,
     "DIRECTION 1,0",
     "REFERENCE 0,0",
@@ -314,20 +340,20 @@ export function toTspl(spec: LabelSpec, data: LabelData, copies = 1): string {
           const modules = 11 * el.value.length + 35; // code128 B, quiet zones excluded
           const narrow = Math.max(1, Math.floor(d(el.w) / modules));
           const x = d(x0) + Math.max(0, Math.floor((d(el.w) - modules * narrow) / 2));
-          out.push(`BARCODE ${x},${d(y0)},"128",${d(el.h)},0,0,${narrow},${narrow},"${tsplStr(el.value)}"`);
+          out.push(`BARCODE ${at(x, d(y0))},"128",${d(el.h)},0,${r},${narrow},${narrow},"${tsplStr(el.value)}"`);
         } else {
           // Font "0" is the scalable font; its size arguments are in points.
           const pt = Math.max(5, Math.round((el.fontMm * 72) / 25.4));
           el.lines.forEach((line, i) => {
             const y = d(y0 + i * el.fontMm * LINE);
-            out.push(`TEXT ${d(x0)},${y},"0",0,${pt},${pt},"${tsplStr(line)}"`);
-            if (el.bold) out.push(`TEXT ${d(x0) + 1},${y},"0",0,${pt},${pt},"${tsplStr(line)}"`); // faux bold
+            out.push(`TEXT ${at(d(x0), y)},"0",${r},${pt},${pt},"${tsplStr(line)}"`);
+            if (el.bold) out.push(`TEXT ${at(d(x0) + 1, y)},"0",${r},${pt},${pt},"${tsplStr(line)}"`); // faux bold
           });
         }
       }
       if (slot.page.of > 1) {
         const pt = 5;
-        out.push(`TEXT ${d(slot.x + spec.widthMm - 5)},${d(slot.y + spec.heightMm - 2.4)},"0",0,${pt},${pt},"${slot.page.index}/${slot.page.of}"`);
+        out.push(`TEXT ${at(d(slot.x + spec.widthMm - 5), d(slot.y + spec.heightMm - 2.4))},"0",${r},${pt},${pt},"${slot.page.index}/${slot.page.of}"`);
       }
     }
     out.push("PRINT 1,1");
@@ -351,6 +377,7 @@ export function cleanSpec(s: Partial<LabelSpec>): LabelSpec {
     fields: fields.length ? fields : DEFAULT_LABEL.fields,
     multiLabel: s.multiLabel === "fixed" ? "fixed" : "auto",
     copies: Math.round(n(s.copies, 1, 6, 1)),
+    rotation: toRotation(s.rotation),
     ...fitGrid({
       widthMm: n(s.widthMm, 10, 120, DEFAULT_LABEL.widthMm),
       labelsAcross: Math.round(n(s.labelsAcross, 1, 4, 1)),

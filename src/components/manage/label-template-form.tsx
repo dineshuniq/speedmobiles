@@ -2,9 +2,10 @@
 
 import { Trash2 } from "lucide-react";
 import { useMemo, useState, useTransition } from "react";
+import { TestPrintButton } from "@/components/labels/test-print";
 import { ActionForm, SubmitButton, useFieldErrors } from "@/components/ui/action-form";
 import { Field, Input, Select } from "@/components/ui/form";
-import { cleanSpec, LABEL_FIELDS, LABEL_LINE, LABEL_PRESETS, labelCopies, layoutLabels, MAX_SHEET_WIDTH_MM, packSheets, SHEET_LAYOUTS, sheetSize, type LabelData, type LabelSpec } from "@/lib/labels";
+import { cleanSpec, LABEL_FIELDS, LABEL_LINE, LABEL_PRESETS, LABEL_ROTATIONS, labelCopies, layoutLabels, MAX_SHEET_WIDTH_MM, packSheets, SHEET_LAYOUTS, sheetSize, turnedSheet, turnTransform, type LabelData, type LabelSpec } from "@/lib/labels";
 import { cn } from "@/lib/utils";
 import { deleteLabelTemplate, saveLabelTemplate } from "@/server/actions/labels";
 
@@ -34,13 +35,15 @@ export function LabelPreview({ spec, data = SAMPLE, deviceType = "Laptop" }: { s
   const copies = labelCopies(spec, deviceType);
   const sheets = useMemo(() => packSheets(spec, pages, copies), [spec, pages, copies]);
   const sheet = sheetSize(spec);
-  const scale = Math.min(4, 320 / sheet.widthMm, 420 / sheet.heightMm); // px per mm on screen
+  const turned = turnedSheet(spec);
+  const scale = Math.min(4, 320 / turned.widthMm, 420 / turned.heightMm); // px per mm on screen
   const per = spec.labelsAcross * spec.labelsDown;
   return (
     <div>
       <div className="flex flex-col gap-3">
         {sheets.map((sh, si) => (
-          <div key={si} className="relative rounded-[3px] bg-canvas outline outline-1 outline-line-strong" style={{ width: sh.widthMm * scale, height: sh.heightMm * scale }}>
+          <div key={si} className="relative rounded-[3px] bg-canvas outline outline-1 outline-line-strong" style={{ width: turned.widthMm * scale, height: turned.heightMm * scale }}>
+            <div className="absolute top-0 left-0 origin-top-left" style={{ width: sh.widthMm * scale, height: sh.heightMm * scale, transform: turnTransform(spec.rotation, sh.widthMm * scale, sh.heightMm * scale, "px") }}>
             {sh.slots.map((slot, k) => (
               <div
                 key={k}
@@ -68,12 +71,13 @@ export function LabelPreview({ spec, data = SAMPLE, deviceType = "Laptop" }: { s
                 {slot.page.of > 1 && <span className="absolute right-1 bottom-0.5 text-[9px]">{slot.page.index}/{slot.page.of}</span>}
               </div>
             ))}
+            </div>
           </div>
         ))}
       </div>
       <p className="mt-2 text-[12px] text-muted">
         Sample laptop job → {pages.length} label{pages.length === 1 ? "" : "s"} per set × {copies} {copies === 1 ? "copy" : "copies"}
-        {per > 1 ? ` on ${sheets.length} sheet${sheets.length === 1 ? "" : "s"} of ${per}` : ""}. Sheet {round(sheet.widthMm)} × {round(sheet.heightMm)} mm.
+        {per > 1 ? ` on ${sheets.length} sheet${sheets.length === 1 ? "" : "s"} of ${per}` : ""}. Sheet {round(sheet.widthMm)} × {round(sheet.heightMm)} mm{spec.rotation ? `, turned ${spec.rotation}°` : ""}.
         {spec.multiLabel === "auto" ? " Auto: 2 sets for laptops, 1 otherwise; extra labels only if content overflows." : ""}
       </p>
     </div>
@@ -107,8 +111,15 @@ export function LabelTemplateForm({ values, branches, isAdmin }: { values: Templ
         </div>
       </ActionForm>
       <div className="xl:sticky xl:top-24 xl:self-start">
-        <p className="mb-3 text-[12px] font-medium uppercase tracking-[0.08em] text-muted">Preview</p>
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <p className="text-[12px] font-medium uppercase tracking-[0.08em] text-muted">Preview</p>
+          <TestPrintButton spec={spec} data={SAMPLE} />
+        </div>
         <LabelPreview spec={spec} />
+        <p className="mt-2 text-[12px] text-muted">
+          The test prints one set with the settings on this page, even before you save. In the print dialog pick a paper size that matches
+          the sheet and Portrait layout.
+        </p>
       </div>
     </div>
   );
@@ -176,6 +187,29 @@ function FormFields({
             </Select>
           </Field>
         </div>
+      </div>
+
+      <div>
+        <p className="mb-2 text-[13px] font-medium text-ink-2">Print angle</p>
+        <input type="hidden" name="rotation" value={v.rotation} />
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Print angle">
+          {LABEL_ROTATIONS.map((r) => (
+            <button
+              key={r}
+              type="button"
+              aria-pressed={v.rotation === r}
+              onClick={() => set("rotation", r)}
+              className={cn(
+                "inline-flex h-8 items-center gap-2 rounded-full border px-3 text-[12.5px] font-medium",
+                v.rotation === r ? "border-ink bg-ink text-white" : "border-line text-ink-2 hover:border-ink/40",
+              )}
+            >
+              <span className="inline-block text-[13px] leading-none font-semibold" style={{ transform: `rotate(${r}deg)` }} aria-hidden>A</span>
+              {r === 0 ? "Normal" : r === 180 ? "Upside down" : r === 90 ? "90° right" : "90° left"}
+            </button>
+          ))}
+        </div>
+        <p className="mt-2 text-[12px] text-muted">If labels come out sideways or upside down, turn them here and print a test label.</p>
       </div>
 
       <SheetLayoutFields v={v} set={set} />
