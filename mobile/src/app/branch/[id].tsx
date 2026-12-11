@@ -3,7 +3,7 @@ import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { ScrollView, Switch, Text, View } from "react-native";
 import { useToast } from "@/components/toast";
-import { Button, Card, Chip, Input, Row, SectionTitle } from "@/components/ui";
+import { Button, Card, Chip, Input, KeyboardAvoid, Row, SectionTitle } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
 import { success } from "@/lib/haptics";
 import { C, S, T } from "@/lib/theme";
@@ -53,7 +53,8 @@ function BranchForm({ b }: { b: BranchRow }) {
   const preview = f.locationCode ? `${f.locationCode}-${mm}-${now.getFullYear()}-####` : `${f.jobSheetPrefix || "PREFIX"}/${f.jobSheetNextSeq || "1"}`;
 
   return (
-    <ScrollView style={{ backgroundColor: C.bg }} contentContainerStyle={{ padding: S.xl, gap: S.md, paddingBottom: 60, maxWidth: 640, width: "100%", alignSelf: "center" }} keyboardShouldPersistTaps="handled">
+    <KeyboardAvoid hasHeader style={{ backgroundColor: C.bg }}>
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: S.xl, gap: S.md, paddingBottom: 60, maxWidth: 640, width: "100%", alignSelf: "center" }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
       <Text style={T.hero}>{b.name}</Text>
       <Text style={[T.body, { color: C.muted }]}>{b.displayName ?? "Speed Mobiles"}</Text>
 
@@ -111,6 +112,7 @@ function BranchForm({ b }: { b: BranchRow }) {
       </Card>
 
       <Button title="Save branch" icon="save" size="lg" loading={save.isPending} onPress={() => save.mutate()} style={{ marginTop: S.md }} />
-    </ScrollView>
+      </ScrollView>
+    </KeyboardAvoid>
   );
 }

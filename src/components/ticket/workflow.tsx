@@ -65,7 +65,7 @@ export function WorkLogControl({
       <Field label="Action taken" hint="What did you do?">
         <Input name="logAction" value={action} onChange={(e) => setAction(e.target.value)} placeholder="e.g. Replaced display assembly" className="h-9" />
       </Field>
-      <Field label="Proof / findings" hint="Test results, readings, what you verified (10+ characters)">
+      <Field label="Proof / findings" hint="Test results, readings, what you verified">
         <Textarea
           name="logProof"
           value={proof}

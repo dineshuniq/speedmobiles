@@ -28,8 +28,8 @@ export function useMoveStage() {
   const qc = useQueryClient();
   const toast = useToast();
   const mutation = useMutation({
-    mutationFn: (v: { id: string; to: Stage; note?: string; showCustomer?: boolean }) =>
-      api(`tickets/${v.id}/stage`, { body: { stage: v.to, note: v.note, showCustomer: v.showCustomer } }),
+    mutationFn: (v: { id: string; to: Stage; note?: string; showCustomer?: boolean; workLog?: { action: string; proof: string } }) =>
+      api(`tickets/${v.id}/stage`, { body: { stage: v.to, note: v.note, showCustomer: v.showCustomer, workLog: v.workLog } }),
     onSettled: () => {
       qc.invalidateQueries({ queryKey: ["home"] });
       qc.invalidateQueries({ queryKey: ["ticket"] });
@@ -37,17 +37,21 @@ export function useMoveStage() {
     },
   });
 
-  return (t: Pick<TicketRow, "id" | "stage">, to: Stage, opts: { note?: string; showCustomer?: boolean; undo?: boolean } = {}) => {
+  return (t: Pick<TicketRow, "id" | "stage">, to: Stage, opts: { note?: string; showCustomer?: boolean; undo?: boolean; proofRequired?: boolean } = {}) => {
     const from = t.stage;
+    const workLog = opts.proofRequired
+      ? { action: `Moved to ${STAGE_LABEL[to]}`, proof: opts.note?.trim() || `Moved to ${STAGE_LABEL[to]}` }
+      : undefined;
+    const allowUndo = opts.undo ?? !opts.proofRequired;
     mutation.mutate(
-      { id: t.id, to, note: opts.note, showCustomer: opts.showCustomer },
+      { id: t.id, to, note: opts.note, showCustomer: opts.showCustomer, workLog },
       {
         onSuccess: () => {
           success();
           toast({
             text: `Moved to ${STAGE_LABEL[to]}`,
             tone: "ok",
-            action: opts.undo === false ? undefined : { label: "Undo", run: () => mutation.mutate({ id: t.id, to: from }) },
+            action: allowUndo ? { label: "Undo", run: () => mutation.mutate({ id: t.id, to: from }) } : undefined,
           });
         },
         onError: (e) => {

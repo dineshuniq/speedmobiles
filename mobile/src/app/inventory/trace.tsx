@@ -3,7 +3,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { ActivityIndicator, ScrollView, Text, View } from "react-native";
 import { SearchBar, useDebounced } from "@/components/job-search";
-import { Badge, Card, Empty, KV, Row } from "@/components/ui";
+import { Badge, Card, Empty, KeyboardAvoid, KV, Row } from "@/components/ui";
 import { api, type TraceRow } from "@/lib/api";
 import { exactTime } from "@/lib/format";
 import { C, S, T } from "@/lib/theme";
@@ -16,7 +16,8 @@ export default function TraceScreen() {
   const res = useQuery({ queryKey: ["trace", dq], queryFn: () => api<TraceRow[]>(`inventory/trace?code=${encodeURIComponent(dq)}`), enabled: dq.length >= 3 });
 
   return (
-    <ScrollView style={{ backgroundColor: C.bg }} contentContainerStyle={{ padding: S.xl, gap: S.md, paddingBottom: 60, maxWidth: 760, width: "100%", alignSelf: "center" }} keyboardShouldPersistTaps="handled">
+    <KeyboardAvoid hasHeader style={{ backgroundColor: C.bg }}>
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: S.xl, gap: S.md, paddingBottom: 60, maxWidth: 760, width: "100%", alignSelf: "center" }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
       <SearchBar value={q} onChange={setQ} placeholder="Product code or batch no." scan={false} autoFocus={!params.code} />
       {res.isFetching && <ActivityIndicator color={C.ink} />}
       {dq.length >= 3 && res.data?.length === 0 && <Empty icon="search" title={`No unit or batch “${dq}”`} />}
@@ -46,6 +47,7 @@ export default function TraceScreen() {
         </Card>
       ))}
       {!dq && <Text style={T.small}>Every received unit has a unique product code. Search one to see its supplier, batch, warranty and the job it went into.</Text>}
-    </ScrollView>
+      </ScrollView>
+    </KeyboardAvoid>
   );
 }

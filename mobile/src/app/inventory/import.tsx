@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { ScrollView, Text, TextInput, View } from "react-native";
 import { useToast } from "@/components/toast";
-import { Button, Card, Chip, Label, Row } from "@/components/ui";
+import { Button, Card, Chip, KeyboardAvoid, Label, Row } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
 import { success } from "@/lib/haptics";
 import { C, R, S, T } from "@/lib/theme";
@@ -77,7 +77,8 @@ export default function ImportScreen() {
   });
 
   return (
-    <ScrollView style={{ backgroundColor: C.bg }} contentContainerStyle={{ padding: S.xl, gap: S.md, paddingBottom: 60, maxWidth: 760, width: "100%", alignSelf: "center" }} keyboardShouldPersistTaps="handled">
+    <KeyboardAvoid hasHeader style={{ backgroundColor: C.bg }}>
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: S.xl, gap: S.md, paddingBottom: 60, maxWidth: 760, width: "100%", alignSelf: "center" }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
       <Text style={T.body}>Paste CSV with a header row. Columns (any order, only name and category required):</Text>
       <Text selectable style={[T.mono, { fontSize: 12, padding: 10, borderRadius: R.sm, backgroundColor: "#ECECE9" }]}>
         {COLUMNS}
@@ -135,6 +136,7 @@ export default function ImportScreen() {
           ))}
         </View>
       )}
-    </ScrollView>
+      </ScrollView>
+    </KeyboardAvoid>
   );
 }

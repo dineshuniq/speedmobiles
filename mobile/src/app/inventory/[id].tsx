@@ -4,7 +4,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, Switch, Text, TextInput, View } from "react-native";
 import { useToast } from "@/components/toast";
-import { Badge, Button, Card, Chip, Input, Row, SectionTitle } from "@/components/ui";
+import { Badge, Button, Card, Chip, Input, KeyboardAvoid, Row, SectionTitle } from "@/components/ui";
 import { api, ApiError, type InventoryDetail } from "@/lib/api";
 import { dateTime, exactTime, inr } from "@/lib/format";
 import { success, tap } from "@/lib/haptics";
@@ -89,7 +89,8 @@ function ItemView({ item }: { item: InventoryDetail }) {
   const okWriteOff = note.trim().length > 0 && n <= item.quantity;
 
   return (
-    <ScrollView style={{ backgroundColor: C.bg }} contentContainerStyle={{ padding: S.xl, gap: S.md, paddingBottom: 60, maxWidth: 640, width: "100%", alignSelf: "center" }} keyboardShouldPersistTaps="handled">
+    <KeyboardAvoid hasHeader style={{ backgroundColor: C.bg }}>
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: S.xl, gap: S.md, paddingBottom: 60, maxWidth: 640, width: "100%", alignSelf: "center" }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
       <Text style={T.small}>
         {item.branch.name} · {item.category}
         {item.grade ? ` · ${item.grade}` : ""}
@@ -251,7 +252,8 @@ function ItemView({ item }: { item: InventoryDetail }) {
           </Row>
         ))}
       </Card>
-    </ScrollView>
+      </ScrollView>
+    </KeyboardAvoid>
   );
 }
 

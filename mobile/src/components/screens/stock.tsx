@@ -6,7 +6,7 @@ import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native"
 import { SafeAreaView } from "react-native-safe-area-context";
 import { AppHeader } from "@/components/app-header";
 import { SearchBar, useDebounced } from "@/components/job-search";
-import { Badge, Button, Card, Chip, Empty, Row } from "@/components/ui";
+import { Badge, Button, Card, Chip, Empty, KeyboardAvoid, Row } from "@/components/ui";
 import { api, type InventoryGroup, type InventoryRow } from "@/lib/api";
 import { inr } from "@/lib/format";
 import { tap } from "@/lib/haptics";
@@ -34,11 +34,13 @@ export function StockScreen() {
 
   return (
     <SafeAreaView edges={["top"]} style={{ flex: 1, backgroundColor: C.bg }}>
-      <ScrollView
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ padding: S.xl, paddingBottom: 140, gap: S.md, maxWidth: 760, width: "100%", alignSelf: "center" }}
-        refreshControl={<RefreshControl refreshing={list.isRefetching} onRefresh={() => void list.refetch()} tintColor={C.ink} />}
-      >
+      <KeyboardAvoid>
+        <ScrollView
+          keyboardShouldPersistTaps="handled"
+          automaticallyAdjustKeyboardInsets
+          contentContainerStyle={{ padding: S.xl, paddingBottom: 140, gap: S.md, maxWidth: 760, width: "100%", alignSelf: "center" }}
+          refreshControl={<RefreshControl refreshing={list.isRefetching} onRefresh={() => void list.refetch()} tintColor={C.ink} />}
+        >
         <AppHeader headline={low ? `${low} running low` : "Stock is healthy"} />
         <Row gap={8}>
           <Button title="Add item" icon="plus" style={{ flex: 1 }} onPress={() => router.push("/inventory/new")} />
@@ -94,7 +96,8 @@ export function StockScreen() {
             </Card>
           );
         })}
-      </ScrollView>
+        </ScrollView>
+      </KeyboardAvoid>
     </SafeAreaView>
   );
 }

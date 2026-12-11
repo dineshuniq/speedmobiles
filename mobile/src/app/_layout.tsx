@@ -90,6 +90,7 @@ function Gate() {
         </Stack.Protected>
         <Stack.Screen name="ticket/[id]" options={{ ...sheet, title: "" }} />
         <Stack.Screen name="notifications" options={{ ...sheet, title: "Notifications" }} />
+        <Stack.Screen name="profile" options={{ ...sheet, title: "Profile" }} />
         <Stack.Screen name="scan" options={{ presentation: "fullScreenModal", animation: "fade" }} />
       </Stack.Protected>
     </Stack>

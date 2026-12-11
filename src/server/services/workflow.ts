@@ -37,7 +37,7 @@ export function balanceDue(t: { finalAmount: number | null; estimatedCost: numbe
 
 export const workLogSchema = z.object({
   action: z.string().trim().min(3, "Say what you did (e.g. “Replaced battery”)."),
-  proof: z.string().trim().min(10, "Describe the proof: what you tested or observed (10+ characters)."),
+  proof: z.string().trim().min(1, "Describe the proof: what you tested or observed."),
   itemId: z
     .string()
     .trim()

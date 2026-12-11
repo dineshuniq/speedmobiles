@@ -2,7 +2,7 @@ import { Feather } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
 import { useMemo, useState } from "react";
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Switch, Text, TextInput, View } from "react-native";
+import { KeyboardAvoidingView, Pressable, ScrollView, Switch, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ChecklistGrid, PatternGrid } from "@/components/ticket-parts";
 import { useToast } from "@/components/toast";
@@ -140,7 +140,7 @@ function Wizard({ onAnother }: { onAnother: () => void }) {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }}>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
         {/* Top: close · progress · step */}
         <View style={{ paddingHorizontal: S.xl, paddingTop: S.sm, gap: 12, maxWidth: 680, width: "100%", alignSelf: "center" }}>
           <Row style={{ justifyContent: "space-between" }}>

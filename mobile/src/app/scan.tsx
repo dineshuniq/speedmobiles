@@ -55,7 +55,7 @@ export default function ScanScreen() {
   if (manual || !permission?.granted) {
     return (
       <SafeAreaView style={{ flex: 1, backgroundColor: C.ink }}>
-        <KeyboardAvoidingView style={{ flex: 1, padding: S.xl }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+        <KeyboardAvoidingView style={{ flex: 1, padding: S.xl }} behavior="padding">
           <View style={{ flexDirection: "row", justifyContent: "flex-end" }}>{close}</View>
           <View style={{ flex: 1, justifyContent: "center", gap: S.lg, maxWidth: 480, width: "100%", alignSelf: "center" }}>
             <Text style={[T.hero, { color: "#FFF" }]}>Open a job</Text>

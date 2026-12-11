@@ -2,13 +2,13 @@ import { Feather } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
-import { ActivityIndicator, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, Switch, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, KeyboardAvoidingView, Linking, Pressable, ScrollView, Switch, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { StockPicker } from "@/components/stock-picker";
 import { ChecklistGrid, Passcode, StageSheet } from "@/components/ticket-parts";
 import { useToast } from "@/components/toast";
 import { Badge, Button, Card, Chip, Empty, Input, KV, Label, Row, SectionTitle, StagePill } from "@/components/ui";
-import { balanceDue, PaymentBlock, QaBlock, WorkLogSheet } from "@/components/workflow";
+import { balanceDue, PaymentBlock, QaBlock } from "@/components/workflow";
 import { api, ApiError, ROLE_LABEL, type Tech, type TicketDetail } from "@/lib/api";
 import { NEXT_STAGE, STAGE_LABEL, WARRANTY } from "@/lib/domain";
 import { dateTime, dayLabel, deviceTitle, exactTime, firstName, inr, istParts, rupeesToPaise, telUrl, timeAgo, whatsappUrl } from "@/lib/format";
@@ -25,7 +25,6 @@ export default function TicketScreen() {
   const toast = useToast();
   const move = useMoveStage();
   const [sheet, setSheet] = useState(false);
-  const [logSheet, setLogSheet] = useState(false);
 
   const q = useQuery({ queryKey: ["ticket", id], queryFn: () => api<TicketDetail>(`tickets/${id}`) });
   const techs = useQuery({ queryKey: ["technicians"], queryFn: () => api<Tech[]>("technicians"), enabled: !!q.data && (q.data.caps.assign || q.data.caps.tag) });
@@ -58,11 +57,10 @@ export default function TicketScreen() {
   const caps = t.caps;
   const isTech = me?.role === "technician";
   const isDesk = !isTech;
-  // Desk: the obvious next move (never Done — only a QA approval grants it).
+  // Next obvious move (never Done — only a QA approval grants it).
   const next = NEXT_STAGE[t.stage];
-  const canNext = !caps.proofRequired && next && caps.stages.includes(next);
+  const canNext = !!next && caps.stages.includes(next);
   const mine = t.assignedTechnician?.id === me?.id;
-  const working = caps.proofRequired && (caps.stages.length > 0 || caps.parts);
   const device = deviceTitle(t);
   const due = balanceDue(t);
   const waText =
@@ -71,7 +69,7 @@ export default function TicketScreen() {
       : `Hi ${firstName(t.customer.name)}, an update on your ${device} (job ${t.jobSheetNo}) from Speed Mobiles: `;
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: C.bg }} behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={90}>
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: C.bg }} behavior="padding" keyboardVerticalOffset={insets.top + 56}>
       <Stack.Screen options={{ title: t.jobSheetNo, headerTitleStyle: { fontSize: 16, fontWeight: "700" } }} />
       <ScrollView contentContainerStyle={{ padding: S.xl, paddingBottom: 140, gap: S.md, maxWidth: 760, width: "100%", alignSelf: "center" }} keyboardShouldPersistTaps="handled">
         {/* Hero */}
@@ -160,42 +158,34 @@ export default function TicketScreen() {
       </ScrollView>
 
       {/* Thumb-zone action bar */}
-      {(working || (!caps.proofRequired && caps.stages.length > 0)) && (
+      {caps.stages.length > 0 && (
         <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: S.xl, paddingTop: 12, paddingBottom: insets.bottom + 12, backgroundColor: "rgba(245,245,242,0.96)", borderTopWidth: 1, borderTopColor: C.line }}>
           <View style={{ flexDirection: "row", gap: 10, maxWidth: 760, width: "100%", alignSelf: "center" }}>
-            {caps.proofRequired ? (
+            <Button title="Stage" icon="sliders" variant="secondary" size="lg" onPress={() => setSheet(true)} />
+            {canNext ? (
               <Button
-                title={caps.stages.includes("quality_check") ? "Log work · send to QA" : "Log work & proof"}
-                icon="edit-3"
-                variant="primary"
+                title={
+                  next === "delivered"
+                    ? "Hand over · Delivered"
+                    : next === "quality_check"
+                      ? "Send to QA"
+                      : `Move to ${STAGE_LABEL[next!]}`
+                }
+                icon={next === "delivered" ? "check-circle" : next === "quality_check" ? "shield" : "arrow-right"}
+                variant={next === "delivered" ? "success" : "primary"}
                 size="lg"
                 style={{ flex: 1 }}
-                onPress={() => setLogSheet(true)}
+                onPress={() => move(t, next!, { proofRequired: caps.proofRequired })}
               />
             ) : (
-              <>
-                <Button title="Stage" icon="sliders" variant="secondary" size="lg" onPress={() => setSheet(true)} />
-                {canNext ? (
-                  <Button
-                    title={next === "delivered" ? "Hand over · Delivered" : `Move to ${STAGE_LABEL[next!]}`}
-                    icon={next === "delivered" ? "check-circle" : "arrow-right"}
-                    variant={next === "delivered" ? "success" : "primary"}
-                    size="lg"
-                    style={{ flex: 1 }}
-                    onPress={() => move(t, next!)}
-                  />
-                ) : (
-                  <View style={{ flex: 1, justifyContent: "center" }}>
-                    <Text style={T.small}>{t.closedAt ? "This job is closed." : t.stage === "quality_check" ? "Waiting for the QA decision above." : "Pick a stage."}</Text>
-                  </View>
-                )}
-              </>
+              <View style={{ flex: 1, justifyContent: "center" }}>
+                <Text style={T.small}>{t.closedAt ? "This job is closed." : t.stage === "quality_check" ? "Waiting for the QA decision above." : "Pick a stage."}</Text>
+              </View>
             )}
           </View>
         </View>
       )}
-      <StageSheet visible={sheet} onClose={() => setSheet(false)} current={t.stage} stages={caps.stages} onPick={(to, note, showCustomer) => move(t, to, { note, showCustomer })} />
-      {caps.proofRequired && <WorkLogSheet t={t} visible={logSheet} onClose={() => setLogSheet(false)} />}
+      <StageSheet visible={sheet} onClose={() => setSheet(false)} current={t.stage} stages={caps.stages} onPick={(to, note, showCustomer) => move(t, to, { note, showCustomer, proofRequired: caps.proofRequired })} />
     </KeyboardAvoidingView>
   );
 }
@@ -314,7 +304,7 @@ function PartsBlock({ t, onAdd, onRemove }: { t: TicketDetail; onAdd: (b: object
   const [price, setPrice] = useState("");
   const [freeText, setFreeText] = useState(false);
   // Specialists fit parts through the work log (with proof); the desk can add them directly.
-  const canAdd = t.caps.parts && !t.caps.proofRequired;
+  const canAdd = t.caps.parts;
   if (!canAdd && t.parts.length === 0) return null;
   const total = t.parts.reduce((s, p) => s + (p.unitPrice ?? 0) * p.quantity, 0);
   return (

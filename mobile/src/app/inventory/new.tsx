@@ -3,7 +3,7 @@ import { router } from "expo-router";
 import { useState } from "react";
 import { ScrollView, View } from "react-native";
 import { useToast } from "@/components/toast";
-import { Button, Chip, Input, Label, Row } from "@/components/ui";
+import { Button, Chip, Input, KeyboardAvoid, Label, Row } from "@/components/ui";
 import { DevicePicker } from "@/components/device-picker";
 import { api, ApiError, type DeviceModel } from "@/lib/api";
 import { success } from "@/lib/haptics";
@@ -39,7 +39,8 @@ export default function NewInventoryItem() {
   });
 
   return (
-    <ScrollView style={{ backgroundColor: C.bg }} contentContainerStyle={{ padding: S.xl, gap: S.lg, paddingBottom: 60, maxWidth: 640, width: "100%", alignSelf: "center" }} keyboardShouldPersistTaps="handled">
+    <KeyboardAvoid hasHeader style={{ backgroundColor: C.bg }}>
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: S.xl, gap: S.lg, paddingBottom: 60, maxWidth: 640, width: "100%", alignSelf: "center" }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
       <Row gap={8}>
         <Chip label="Component" icon="cpu" selected={f.kind === "component"} onPress={() => setF({ ...f, kind: "component", category: f.category === "Device" ? "Display" : f.category })} />
         <Chip label="Device" icon="smartphone" selected={f.kind === "device"} onPress={() => setF({ ...f, kind: "device", category: "Device" })} />
@@ -100,6 +101,7 @@ export default function NewInventoryItem() {
         ))}
       </Row>
       <Button title="Add to stock" icon="plus" size="lg" loading={create.isPending} disabled={f.name.trim().length < 2 || !branchId || (Number(f.initialQuantity) > 0 && !f.batchNo.trim())} onPress={() => create.mutate()} />
-    </ScrollView>
+      </ScrollView>
+    </KeyboardAvoid>
   );
 }

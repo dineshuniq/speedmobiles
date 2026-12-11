@@ -2,6 +2,8 @@ import { Feather } from "@expo/vector-icons";
 import { forwardRef } from "react";
 import {
   ActivityIndicator,
+  KeyboardAvoidingView,
+  Modal,
   Pressable,
   StyleSheet,
   Text,
@@ -12,6 +14,7 @@ import {
   type TextInputProps,
   type ViewStyle,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { STAGE_LABEL, STAGE_TONE, type Stage } from "@/lib/domain";
 import { tap } from "@/lib/haptics";
 import { C, R, S, T, TOUCH, shadow } from "@/lib/theme";
@@ -230,6 +233,53 @@ export function Chip({ label, selected, onPress, icon }: { label: string; select
 
 export function Row({ children, gap = S.sm, wrap, style }: { children: React.ReactNode; gap?: number; wrap?: boolean; style?: StyleProp<ViewStyle> }) {
   return <View style={[{ flexDirection: "row", alignItems: "center", gap, flexWrap: wrap ? "wrap" : "nowrap" }, style]}>{children}</View>;
+}
+
+export function KeyboardAvoid({
+  children,
+  style,
+  hasHeader = false,
+  offset,
+}: {
+  children: React.ReactNode;
+  style?: StyleProp<ViewStyle>;
+  hasHeader?: boolean;
+  offset?: number;
+}) {
+  const insets = useSafeAreaInsets();
+  const keyboardVerticalOffset = offset ?? (hasHeader ? insets.top + 56 : 0);
+  return (
+    <KeyboardAvoidingView style={[{ flex: 1 }, style]} behavior="padding" keyboardVerticalOffset={keyboardVerticalOffset}>
+      {children}
+    </KeyboardAvoidingView>
+  );
+}
+
+export function BottomSheet({
+  visible,
+  onClose,
+  maxHeight = "92%",
+  children,
+}: {
+  visible: boolean;
+  onClose: () => void;
+  maxHeight?: `${number}%` | number;
+  children: React.ReactNode;
+}) {
+  const insets = useSafeAreaInsets();
+  return (
+    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
+      <KeyboardAvoidingView style={{ flex: 1, justifyContent: "flex-end" }} behavior="padding">
+        <Pressable style={{ flex: 1, backgroundColor: C.overlay }} onPress={onClose} accessibilityLabel="Close" />
+        <View style={{ backgroundColor: C.surface, borderTopLeftRadius: R.xl, borderTopRightRadius: R.xl, paddingBottom: insets.bottom + 16, maxHeight }}>
+          <View style={{ alignItems: "center", paddingTop: 10 }}>
+            <View style={{ width: 40, height: 5, borderRadius: 3, backgroundColor: C.lineStrong }} />
+          </View>
+          {children}
+        </View>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
 }
 
 export function KV({ k, v }: { k: string; v?: React.ReactNode }) {

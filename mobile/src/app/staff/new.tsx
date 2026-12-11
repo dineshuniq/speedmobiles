@@ -4,7 +4,7 @@ import { useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 import { useToast } from "@/components/toast";
 import { StaffAccess, type StaffRole } from "@/components/staff-access";
-import { Button, Input } from "@/components/ui";
+import { Button, Input, KeyboardAvoid } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
 import { makePassword } from "@/lib/format";
 import { success } from "@/lib/haptics";
@@ -36,7 +36,8 @@ export default function NewStaff() {
   });
 
   return (
-    <ScrollView style={{ backgroundColor: C.bg }} contentContainerStyle={{ padding: S.xl, gap: S.lg, paddingBottom: 60, maxWidth: 640, width: "100%", alignSelf: "center" }} keyboardShouldPersistTaps="handled">
+    <KeyboardAvoid hasHeader style={{ backgroundColor: C.bg }}>
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: S.xl, gap: S.lg, paddingBottom: 60, maxWidth: 640, width: "100%", alignSelf: "center" }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
       <Input label="Full name" value={f.name} onChangeText={(v) => setF({ ...f, name: v })} autoCapitalize="words" error={errors.name?.[0]} />
       <Input label="Sign-in email" value={f.email} onChangeText={(v) => setF({ ...f, email: v })} autoCapitalize="none" keyboardType="email-address" error={errors.email?.[0]} />
       <Input label="Mobile (optional)" value={f.phone} onChangeText={(v) => setF({ ...f, phone: v })} keyboardType="phone-pad" />
@@ -47,6 +48,7 @@ export default function NewStaff() {
         <Text style={T.small}>Generated for you. Share it privately; they can be asked to change it.</Text>
       </View>
       <Button title="Create account" icon="user-plus" size="lg" loading={create.isPending} disabled={!f.name || !f.email || f.password.length < 8 || !branchIds.length} onPress={() => create.mutate()} />
-    </ScrollView>
+      </ScrollView>
+    </KeyboardAvoid>
   );
 }

@@ -5,7 +5,8 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { AppHeader } from "@/components/app-header";
 import { Button, Card, Row, SectionTitle } from "@/components/ui";
 import { inr } from "@/lib/format";
-import { useHome } from "@/lib/hooks";
+import { confirm, useHome } from "@/lib/hooks";
+import { useSession } from "@/lib/session";
 import { C, R, S, T } from "@/lib/theme";
 
 type Branch = { id: string; name: string; isActive: boolean; open: number; overdue: number; awaitingApproval: number; ready: number; unassigned: number; receivedToday: number; deliveredMonth: number; billedMonth: number };
@@ -21,6 +22,7 @@ type Pulse = {
  * so overdue / unassigned / awaiting-approval lead, totals follow.
  */
 export default function PulseScreen() {
+  const { me, signOut } = useSession();
   const { data, refetch, isRefetching } = useHome<Pulse>();
   const t = data?.totals;
   const issues = t ? t.overdue + t.unassigned + t.awaitingApproval : 0;
@@ -38,6 +40,7 @@ export default function PulseScreen() {
           <Button title="QA desk" icon="shield" variant="secondary" size="sm" onPress={() => router.push("/qa-desk")} />
           <Button title="Warranty" icon="award" variant="secondary" size="sm" onPress={() => router.push("/warranty-search")} />
           <Button title="Action log" icon="list" variant="secondary" size="sm" onPress={() => router.push("/action-log")} />
+          <Button title="Profile" icon="user" variant="secondary" size="sm" onPress={() => router.push("/profile")} />
         </ScrollView>
 
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
@@ -91,6 +94,21 @@ export default function PulseScreen() {
             <Count label="Admins" value={data?.staff.admins} />
           </Card>
         </Pressable>
+
+        <Row gap={10} style={{ marginTop: S.xl }}>
+          <Button title="Profile" icon="user" variant="secondary" style={{ flex: 1 }} onPress={() => router.push("/profile")} />
+          <Button
+            title="Log out"
+            icon="log-out"
+            variant="danger"
+            style={{ flex: 1 }}
+            onPress={async () => {
+              if (await confirm("Log out?", `Signed in as ${me?.name ?? "Admin"}.`, "Log out", true)) {
+                await signOut();
+              }
+            }}
+          />
+        </Row>
       </ScrollView>
     </SafeAreaView>
   );

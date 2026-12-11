@@ -5,7 +5,7 @@ import { ActivityIndicator, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { AppHeader } from "@/components/app-header";
 import { SearchBar, useDebounced } from "@/components/job-search";
-import { Badge, Card, Empty, Row } from "@/components/ui";
+import { Badge, Card, Empty, KeyboardAvoid, Row } from "@/components/ui";
 import { api, type WarrantyResult, type WarrantyStatus } from "@/lib/api";
 import { dayLabel, deviceTitle, exactTime } from "@/lib/format";
 import { C, S, T } from "@/lib/theme";
@@ -25,7 +25,8 @@ export function WarrantyScreen() {
 
   return (
     <SafeAreaView edges={["top"]} style={{ flex: 1, backgroundColor: C.bg }}>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: S.xl, paddingBottom: 140, gap: S.md, maxWidth: 760, width: "100%", alignSelf: "center" }}>
+      <KeyboardAvoid>
+        <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={{ padding: S.xl, paddingBottom: 140, gap: S.md, maxWidth: 760, width: "100%", alignSelf: "center" }}>
         <AppHeader headline="Warranty" sub={<Text style={T.small}>Search a Job ID, the customer’s mobile, or the device IMEI / serial.</Text>} />
         <SearchBar value={q} onChange={setQ} placeholder="Job ID, mobile or IMEI" />
         {res.isFetching && <ActivityIndicator color={C.ink} />}
@@ -72,7 +73,8 @@ export function WarrantyScreen() {
             </Card>
           );
         })}
-      </ScrollView>
+        </ScrollView>
+      </KeyboardAvoid>
     </SafeAreaView>
   );
 }

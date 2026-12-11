@@ -1,14 +1,13 @@
 import { Feather } from "@expo/vector-icons";
 import * as LocalAuthentication from "expo-local-authentication";
 import { useEffect, useState } from "react";
-import { Modal, Platform, Pressable, ScrollView, Switch, Text, TextInput, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Platform, Pressable, ScrollView, Switch, Text, TextInput, View } from "react-native";
 import { api, ApiError } from "@/lib/api";
 import { CHECKS, STAGE_LABEL, STAGE_TONE, type CheckResult, type Stage } from "@/lib/domain";
 import { timeAgo } from "@/lib/format";
 import { error as hapticError, success, tap } from "@/lib/haptics";
 import { C, R, S, T } from "@/lib/theme";
-import { Button, Card, Label, Row } from "./ui";
+import { BottomSheet, Button, Card, Label, Row } from "./ui";
 
 /* ── Passcode: biometric gate, auto-hides, every reveal is logged server-side ── */
 
@@ -189,7 +188,6 @@ export function StageSheet({ visible, onClose, current, stages, onPick }: {
   stages: Stage[];
   onPick: (to: Stage, note: string, showCustomer: boolean) => void;
 }) {
-  const insets = useSafeAreaInsets();
   const [to, setTo] = useState<Stage | null>(null);
   const [note, setNote] = useState("");
   const [showCustomer, setShowCustomer] = useState(false);
@@ -200,13 +198,8 @@ export function StageSheet({ visible, onClose, current, stages, onPick }: {
     onClose();
   };
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={close}>
-      <Pressable style={{ flex: 1, backgroundColor: C.overlay }} onPress={close} accessibilityLabel="Close" />
-      <View style={{ backgroundColor: C.surface, borderTopLeftRadius: R.xl, borderTopRightRadius: R.xl, paddingBottom: insets.bottom + 16, maxHeight: "86%" }}>
-        <View style={{ alignItems: "center", paddingTop: 10 }}>
-          <View style={{ width: 40, height: 5, borderRadius: 3, backgroundColor: C.lineStrong }} />
-        </View>
-        <ScrollView contentContainerStyle={{ padding: S.xl, gap: 10 }} keyboardShouldPersistTaps="handled">
+    <BottomSheet visible={visible} onClose={close} maxHeight="86%">
+      <ScrollView contentContainerStyle={{ padding: S.xl, gap: 10 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
           <Text style={T.title}>Move job to…</Text>
           {stages
             .filter((s) => s !== current)
@@ -253,8 +246,7 @@ export function StageSheet({ visible, onClose, current, stages, onPick }: {
             }}
             style={{ marginTop: 6 }}
           />
-        </ScrollView>
-      </View>
-    </Modal>
+      </ScrollView>
+    </BottomSheet>
   );
 }

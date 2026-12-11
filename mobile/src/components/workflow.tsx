@@ -1,8 +1,7 @@
 import { Feather } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Modal, Pressable, ScrollView, Text, TextInput, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { api, ApiError, type StockPick, type TicketDetail } from "@/lib/api";
 import { CASH_NOTES, QA_CHECKS, STAGE_LABEL, STAGE_TONE, UPI_REF, type CheckResult, type Stage } from "@/lib/domain";
 import { inr } from "@/lib/format";
@@ -10,7 +9,7 @@ import { error as hapticError, success, tap } from "@/lib/haptics";
 import { C, R, S, T } from "@/lib/theme";
 import { ChecklistGrid } from "./ticket-parts";
 import { useToast } from "./toast";
-import { Badge, Button, Card, Chip, Input, Row, SectionTitle } from "./ui";
+import { Badge, BottomSheet, Button, Card, Chip, Input, Row, SectionTitle } from "./ui";
 
 /** Shared mutation plumbing: toast + refresh the job, home and lists. */
 function useTicketPost<T extends { message?: string }>(ticketId: string, path: string) {
@@ -47,7 +46,6 @@ export const balanceDue = (t: Pick<TicketDetail, "finalAmount" | "estimatedCost"
  * stock in the same transaction as the log entry.
  */
 export function WorkLogSheet({ t, visible, onClose }: { t: TicketDetail; visible: boolean; onClose: () => void }) {
-  const insets = useSafeAreaInsets();
   const [to, setTo] = useState<Stage | null>(null);
   const [action, setAction] = useState("");
   const [proof, setProof] = useState("");
@@ -73,18 +71,13 @@ export function WorkLogSheet({ t, visible, onClose }: { t: TicketDetail; visible
   };
 
   const okAction = action.trim().length >= 3;
-  const okProof = proof.trim().length >= 10;
+  const okProof = proof.trim().length >= 1;
   const s = q.trim().toLowerCase();
   const items = (stock.data ?? []).filter((i) => i.quantity > 0 && (s ? `${i.name} ${i.category} ${i.compatibleWith ?? ""}`.toLowerCase().includes(s) : i.fit >= 2)).slice(0, 12);
 
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={close}>
-      <Pressable style={{ flex: 1, backgroundColor: C.overlay }} onPress={close} accessibilityLabel="Close" />
-      <View style={{ backgroundColor: C.surface, borderTopLeftRadius: R.xl, borderTopRightRadius: R.xl, paddingBottom: insets.bottom + 16, maxHeight: "92%" }}>
-        <View style={{ alignItems: "center", paddingTop: 10 }}>
-          <View style={{ width: 40, height: 5, borderRadius: 3, backgroundColor: C.lineStrong }} />
-        </View>
-        <ScrollView contentContainerStyle={{ padding: S.xl, gap: 12 }} keyboardShouldPersistTaps="handled">
+    <BottomSheet visible={visible} onClose={close} maxHeight="92%">
+      <ScrollView contentContainerStyle={{ padding: S.xl, gap: 12 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
           <Text style={T.title}>Log work</Text>
           <Text style={T.small}>Every step needs what you did and how you checked it. Your name and the time are saved with it.</Text>
 
@@ -109,7 +102,7 @@ export function WorkLogSheet({ t, visible, onClose }: { t: TicketDetail; visible
             multiline
             style={{ height: 100, textAlignVertical: "top", paddingTop: 12 }}
             placeholder="Charged 20→45% in 30 min, battery health 100%, no heating"
-            error={proof && !okProof ? "Describe the check in at least 10 characters." : undefined}
+            error={proof && !okProof ? "Enter a proof or test result." : undefined}
           />
 
           {t.caps.parts && (
@@ -170,9 +163,8 @@ export function WorkLogSheet({ t, visible, onClose }: { t: TicketDetail; visible
             }
             style={{ marginTop: 6 }}
           />
-        </ScrollView>
-      </View>
-    </Modal>
+      </ScrollView>
+    </BottomSheet>
   );
 }
 

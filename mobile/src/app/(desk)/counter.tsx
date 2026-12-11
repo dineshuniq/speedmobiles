@@ -6,7 +6,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { AppHeader } from "@/components/app-header";
 import { SearchBar, useDebounced } from "@/components/job-search";
 import { TicketCard } from "@/components/ticket-card";
-import { Button, Card, Empty, IconButton, Row, SectionTitle } from "@/components/ui";
+import { Button, Card, Empty, IconButton, KeyboardAvoid, Row, SectionTitle } from "@/components/ui";
 import { api, type TicketRow } from "@/lib/api";
 import { deviceTitle, firstName, telUrl, timeAgo, whatsappUrl } from "@/lib/format";
 import { useHome } from "@/lib/hooks";
@@ -39,11 +39,13 @@ export default function CounterScreen() {
 
   return (
     <SafeAreaView edges={["top"]} style={{ flex: 1, backgroundColor: C.bg }}>
-      <ScrollView
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ padding: S.xl, paddingBottom: 140, maxWidth: 760, width: "100%", alignSelf: "center" }}
-        refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => void refetch()} tintColor={C.ink} />}
-      >
+      <KeyboardAvoid>
+        <ScrollView
+          keyboardShouldPersistTaps="handled"
+          automaticallyAdjustKeyboardInsets
+          contentContainerStyle={{ padding: S.xl, paddingBottom: 140, maxWidth: 760, width: "100%", alignSelf: "center" }}
+          refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => void refetch()} tintColor={C.ink} />}
+        >
         <AppHeader headline={c ? (c.ready ? `${c.ready} ready to hand over` : "Counter") : "Counter"} />
         <SearchBar value={q} onChange={setQ} />
 
@@ -129,7 +131,8 @@ export default function CounterScreen() {
             {me?.branch && <Text style={[T.small, { textAlign: "center", marginTop: S.xxl }]}>{me.branch.name} branch</Text>}
           </>
         )}
-      </ScrollView>
+        </ScrollView>
+      </KeyboardAvoid>
     </SafeAreaView>
   );
 }

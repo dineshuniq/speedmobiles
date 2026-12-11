@@ -2,18 +2,18 @@ import { Feather } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { Pressable, Text, View } from "react-native";
 import { ROLE_LABEL } from "@/lib/api";
-import { confirm, useHome } from "@/lib/hooks";
+import { useHome } from "@/lib/hooks";
 import { useSession } from "@/lib/session";
 import { C, S, T } from "@/lib/theme";
 
 function greeting() {
   const h = new Date().getHours();
-  return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
+  return h < 12 ? "" : h < 17 ? "" : "";
 }
 
 /** Big, plain header: who/where on one line, the headline number on the next. */
 export function AppHeader({ headline, sub, right }: { headline: string; sub?: React.ReactNode; right?: React.ReactNode }) {
-  const { me, signOut } = useSession();
+  const { me } = useSession();
   const home = useHome<{ notifications?: number }>();
   const unread = home.data?.notifications ?? 0;
   const where = me?.branches && me.branches.length > 1 ? `${me.branches.length} branches` : me?.branch?.name;
@@ -48,11 +48,9 @@ export function AppHeader({ headline, sub, right }: { headline: string; sub?: Re
           </Pressable>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Account and sign out"
+            accessibilityLabel="Profile and account"
             hitSlop={8}
-            onPress={async () => {
-              if (await confirm("Sign out?", `Signed in as ${me?.name}.`, "Sign out", true)) await signOut();
-            }}
+            onPress={() => router.push("/profile")}
             style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: C.ink, alignItems: "center", justifyContent: "center" }}
           >
             <Text style={{ color: "#FFF", fontWeight: "700", fontSize: 14 }}>{initials}</Text>

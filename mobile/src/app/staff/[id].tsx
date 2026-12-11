@@ -3,7 +3,7 @@ import { Stack, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { ScrollView, Switch, Text, View } from "react-native";
 import { useToast } from "@/components/toast";
-import { Button, Card, Input, KV, Row, SectionTitle } from "@/components/ui";
+import { Button, Card, Input, KeyboardAvoid, KV, Row, SectionTitle } from "@/components/ui";
 import { StaffAccess, type StaffRole } from "@/components/staff-access";
 import { api, ApiError, ROLE_LABEL } from "@/lib/api";
 import { makePassword } from "@/lib/format";
@@ -43,7 +43,8 @@ export default function StaffDetail() {
   const branchIds = picked ?? s.branchIds ?? (s.branchId ? [s.branchId] : []);
 
   return (
-    <ScrollView style={{ backgroundColor: C.bg }} contentContainerStyle={{ padding: S.xl, gap: S.md, paddingBottom: 60, maxWidth: 640, width: "100%", alignSelf: "center" }} keyboardShouldPersistTaps="handled">
+    <KeyboardAvoid hasHeader style={{ backgroundColor: C.bg }}>
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: S.xl, gap: S.md, paddingBottom: 60, maxWidth: 640, width: "100%", alignSelf: "center" }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
       <Stack.Screen options={{ title: "" }} />
       <Text style={T.hero}>{s.name}</Text>
       <Text style={[T.body, { color: C.muted }]}>
@@ -100,6 +101,7 @@ export default function StaffDetail() {
         <Text style={T.small}>They’ll be signed out and must use the new password. Share it privately.</Text>
       </Card>
       <Text style={[T.small, { textAlign: "center", marginTop: S.lg }]}>Role and branch changes apply at their next sign-in.</Text>
-    </ScrollView>
+      </ScrollView>
+    </KeyboardAvoid>
   );
 }
