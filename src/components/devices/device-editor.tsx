@@ -70,6 +70,12 @@ export function DeviceEditor({
       setError(r.message);
     });
 
+  const submit = () => {
+    if (!complete) return setError("Fill in the brand, device type and model.");
+    if (unchanged) return onCancel ? onCancel() : setError("Nothing has changed.");
+    save();
+  };
+
   const merge = (into: DeviceMatch) =>
     start(async () => {
       const r = await mergeDeviceModel(id!, into.id);
@@ -85,7 +91,7 @@ export function DeviceEditor({
         // Often sits inside a bigger form (intake): Enter saves the device, never submits the job.
         if (e.key === "Enter" && (e.target as HTMLElement).tagName === "INPUT") {
           e.preventDefault();
-          if (complete && !unchanged && !pending) save();
+          if (!pending) submit();
         }
       }}
     >
@@ -127,9 +133,9 @@ export function DeviceEditor({
         )}
         <button
           type="button"
-          disabled={pending || !complete || unchanged}
-          onClick={save}
-          className="h-9 rounded-full bg-ink px-4 text-[13px] font-medium text-white disabled:opacity-40"
+          disabled={pending}
+          onClick={submit}
+          className="h-9 rounded-full bg-ink px-4 text-[13px] font-medium text-white"
         >
           {pending ? "Saving…" : id ? "Save changes" : "Add device"}
         </button>
@@ -204,7 +210,7 @@ export function ConflictDialog({
           <button type="button" onClick={onCancel} className="h-10 rounded-full px-4 text-[14px] text-ink-2 hover:bg-black/[0.04]">
             Cancel
           </button>
-          <button type="button" autoFocus disabled={pending} onClick={onConfirm} className="h-10 rounded-full bg-ink px-5 text-[14px] font-medium text-white disabled:opacity-40">
+          <button type="button" autoFocus disabled={pending} onClick={onConfirm} className="h-10 rounded-full bg-ink px-5 text-[14px] font-medium text-white">
             {pending ? "Working…" : confirmLabel}
           </button>
         </div>

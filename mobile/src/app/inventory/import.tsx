@@ -122,7 +122,7 @@ export default function ImportScreen() {
         title={rows.length ? `Import ${rows.length} ${rows.length === 1 ? "row" : "rows"}` : "Import"}
         icon="upload"
         size="lg"
-        disabled={!rows.length || ((branches.data?.length ?? 0) > 1 && !branchId && !rows.every((r) => r.branch))}
+        missing={!rows.length ? "Paste the rows to import first." : (branches.data?.length ?? 0) > 1 && !branchId && !rows.every((r) => r.branch) && "Choose a branch."}
         loading={run.isPending}
         onPress={() => run.mutate()}
       />

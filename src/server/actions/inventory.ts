@@ -4,6 +4,7 @@ import { and, count, eq, ne } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { NO_INFO } from "@/lib/job-sheet";
 import { db } from "@/db";
 import { deviceModels, inventoryAuditLogs, inventoryItemDevices, inventoryItems, inventoryMovements, stockUnits, ticketParts } from "@/db/schema";
 import { deviceLabel } from "@/lib/devices";
@@ -168,8 +169,7 @@ export async function receiveStock(itemId: string, _prev: ActionState, form: For
 export async function writeOffStock(itemId: string, _prev: ActionState, form: FormData): Promise<ActionState> {
   const actor = await getActor(...STOCK_ROLES);
   const qty = Math.abs(Number(s(form, "quantity")));
-  const note = s(form, "note").trim();
-  if (!note) return { ok: false, message: "Give a reason for the correction.", errors: { note: ["Required."] } };
+  const note = s(form, "note").trim() || NO_INFO;
   try {
     const after = await writeOffCore(actor, itemId, qty, note);
     refresh();

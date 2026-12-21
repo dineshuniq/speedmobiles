@@ -5,7 +5,7 @@ export const UPI_REF = /^[A-Za-z0-9]{6,35}$/;
 export const isPaymentMode = (v: unknown): v is PaymentMode => typeof v === "string" && v in PAYMENT_MODE_LABEL;
 
 /**
- * How an advance was paid. Needs a method, and a transaction number for UPI.
+ * How an advance was paid. Needs a method; the UPI transaction number may be left blank.
  * An older advance with no method may be left as it is, so old jobs can still be saved.
  */
 export function readAdvance(
@@ -19,8 +19,8 @@ export function readAdvance(
     return { errors: { advanceMode: ["Choose how the advance was paid."] } };
   }
   const ref = (input.reference ?? "").replace(/\s/g, "").toUpperCase();
-  if (input.mode === "upi" && !UPI_REF.test(ref)) return { errors: { advanceReference: ["Enter the UPI transaction number (6 to 35 letters or digits)."] } };
-  return { values: { advancePaid: amount, advanceMode: input.mode, advanceReference: input.mode === "upi" ? ref : null } };
+  if (input.mode === "upi" && ref && !UPI_REF.test(ref)) return { errors: { advanceReference: ["Check the UPI transaction number: 6 to 35 letters or digits."] } };
+  return { values: { advancePaid: amount, advanceMode: input.mode, advanceReference: input.mode === "upi" ? ref || null : null } };
 }
 
 /** When the advance was taken: first time there is one. Correcting it later keeps the day. */

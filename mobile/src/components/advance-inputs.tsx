@@ -11,8 +11,7 @@ const hasAdvance = (a: Advance) => Number(a.advancePaid.replace(/[^\d.]/g, "")) 
 export function advanceProblem(a: Advance): string | null {
   if (!hasAdvance(a) || a.advanceMode === "cash") return null;
   if (!a.advanceMode) return "Choose how the advance was paid.";
-  if (!a.advanceReference.trim()) return "Enter the UPI transaction number.";
-  return UPI_REF.test(a.advanceReference.trim()) ? null : "The UPI number needs 6 to 35 letters or digits.";
+  return !a.advanceReference.trim() || UPI_REF.test(a.advanceReference.trim()) ? null : "The UPI number needs 6 to 35 letters or digits.";
 }
 export const advanceOk = (a: Advance) => !advanceProblem(a);
 
@@ -31,7 +30,7 @@ export function AdvanceInputs({ value, onChange }: { value: Advance; onChange: (
         </View>
       )}
       {hasAdvance(value) && value.advanceMode === "upi" && (
-        <Input label="UPI transaction number" value={value.advanceReference} onChangeText={(v) => onChange({ advanceReference: v.replace(/\s/g, "") })} autoCapitalize="characters" autoCorrect={false} placeholder="e.g. 412345678901" />
+        <Input label="UPI transaction number (optional)" value={value.advanceReference} onChangeText={(v) => onChange({ advanceReference: v.replace(/\s/g, "") })} autoCapitalize="characters" autoCorrect={false} placeholder="e.g. 412345678901" />
       )}
     </View>
   );

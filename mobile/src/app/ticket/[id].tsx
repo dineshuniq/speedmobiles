@@ -293,7 +293,7 @@ function BillingBlock({ t, onSave }: { t: TicketDetail; onSave: (b: object) => v
           icon="check"
           variant="success"
           size="lg"
-          disabled={!okDate || (!paidAtCounter && !advOk)}
+          missing={!okDate ? "Check the date and time." : !paidAtCounter && !advOk && advanceProblem(advance)}
           onPress={() =>
             onSave({
               estimatedCost: est,
@@ -361,7 +361,7 @@ function PartsBlock({ t, onAdd, onRemove }: { t: TicketDetail; onAdd: (b: object
             <Button
               title="Add"
               size="sm"
-              disabled={!name.trim()}
+              missing={!name.trim() && "Enter the part name."}
               onPress={() => {
                 onAdd({ name: name.trim(), quantity: 1, unitPrice: price });
                 setName("");
@@ -466,7 +466,7 @@ function RemarkBlock({ t, techs, canTag, onPost, busy }: { t: TicketDetail; tech
           title={tags.length ? (handoff ? "Post & hand over" : "Post & tag") : "Post remark"}
           icon="send"
           loading={busy}
-          disabled={!body.trim() && !tags.length}
+          missing={!body.trim() && !tags.length && "Write a remark first."}
           onPress={() => {
             onPost({ body: body.trim(), showCustomer, tags, kind: handoff ? "handoff" : "collaborate" });
             setBody("");

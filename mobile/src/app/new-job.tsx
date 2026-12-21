@@ -383,7 +383,7 @@ function Wizard({ onAnother }: { onAnother: () => void }) {
                 <KV k="Problem" v={f.problemReported} />
                 <KV k="Passcode" v={f.devicePassword || f.securityPattern ? "Recorded" : "None"} />
                 <KV k="Estimate" v={inr(rupeesToPaise(f.estimatedCost))} />
-                <KV k="Advance" v={advance > 0 ? `${inr(advance)} · ${f.advanceMode === "upi" ? `UPI ${f.advanceReference}` : "Cash"}` : "None"} />
+                <KV k="Advance" v={advance > 0 ? `${inr(advance)} · ${f.advanceMode === "upi" ? `UPI ${f.advanceReference || "No information"}` : "Cash"}` : "None"} />
                 <KV k="Ready by" v={`${DELIVERY.find((d) => isoDay(d.d) === f.expectedDelivery)?.label ?? f.expectedDelivery}, ${f.expectedDeliveryTime}`} />
                 <KV k="Specialist" v={opts.data?.technicians.find((t) => t.id === f.assignedTechnicianId)?.name ?? "Assign later"} />
                 <KV k="Branch" v={branch?.name} />
@@ -403,7 +403,7 @@ function Wizard({ onAnother }: { onAnother: () => void }) {
             variant={last ? "accent" : "primary"}
             size="lg"
             style={{ flex: 1 }}
-            disabled={!!missing[step] || (last && !branchId)}
+            missing={missing[step] ?? (last && !branchId && "Choose a branch.")}
             loading={create.isPending}
             onPress={() => (last ? create.mutate() : setStep(step + 1))}
           />

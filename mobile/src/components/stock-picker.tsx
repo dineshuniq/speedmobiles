@@ -74,18 +74,18 @@ export function StockPicker({ ticketId, device }: { ticketId: string; device: st
               </Text>
             </View>
             <Text style={{ fontSize: 13, fontWeight: "700", color: out ? C.bad : i.quantity <= 2 ? C.warn : C.muted }}>{out ? "Out" : `${i.quantity} left`}</Text>
-            <Pressable
+            {!out && <Pressable
               accessibilityRole="button"
               accessibilityLabel={`Use ${i.name}`}
-              disabled={out || !!busy}
+              disabled={!!busy}
               onPress={() => {
                 setBusy(i.id);
                 fit.mutate(i.id);
               }}
-              style={({ pressed }) => ({ height: 40, minWidth: 64, paddingHorizontal: 14, borderRadius: R.pill, backgroundColor: C.ink, alignItems: "center", justifyContent: "center", opacity: out ? 0.3 : pressed ? 0.8 : 1 })}
+              style={({ pressed }) => ({ height: 40, minWidth: 64, paddingHorizontal: 14, borderRadius: R.pill, backgroundColor: C.ink, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.8 : 1 })}
             >
               {busy === i.id ? <ActivityIndicator color="#FFF" size="small" /> : <Text style={{ color: "#FFF", fontWeight: "700", fontSize: 15 }}>Use</Text>}
-            </Pressable>
+            </Pressable>}
           </View>
         );
       })}

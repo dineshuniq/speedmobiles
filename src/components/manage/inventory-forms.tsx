@@ -181,8 +181,8 @@ export function WriteOffForm({ action }: { action: (p: ActionState, f: FormData)
       <Field label="Units to write off" error={e.quantity}>
         <Input name="quantity" type="number" min={1} required placeholder="1" className="font-mono" />
       </Field>
-      <Field label="Reason" error={e.note}>
-        <Input name="note" required placeholder="Damaged in handling, missing at count…" />
+      <Field label="Reason (optional)" error={e.note}>
+        <Input name="note" placeholder="Damaged in handling, missing at count…" />
       </Field>
       <SubmitButton variant="secondary" pendingText="Saving…">Write off</SubmitButton>
     </ActionForm>

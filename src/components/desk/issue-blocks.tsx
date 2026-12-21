@@ -99,7 +99,7 @@ export function IssueBlocks({
           aria-label={placeholder}
           className="h-10 min-w-0 flex-1 rounded-xl px-2.5 text-[14px] outline-none placeholder:text-subtle"
         />
-        <button type="button" onClick={() => add()} disabled={!draft.trim()} className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl bg-ink px-3.5 text-[13px] font-medium text-white disabled:opacity-30">
+        <button type="button" onClick={() => (draft.trim() ? add() : box.current?.focus())} className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl bg-ink px-3.5 text-[13px] font-medium text-white">
           <Plus className="size-4" /> Add
         </button>
       </div>

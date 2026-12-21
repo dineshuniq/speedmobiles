@@ -9,10 +9,10 @@ import { CASH_NOTES, QA_CHECKS, STAGE_LABEL, type TicketStage } from "@/lib/job-
 import { cn, formatINR } from "@/lib/utils";
 import { collectPayment, decideQa, setStage } from "@/server/actions/tickets";
 import { PaymentMethodSelect } from "@/components/desk/advance-fields";
-import { UPI_REF, type PaymentMode } from "@/lib/payment";
+import { type PaymentMode } from "@/lib/payment";
 import type { PickerItem } from "./parts-picker";
 
-/* ── Technician: Action & Proof log, the only way to move a job ───────── */
+/* ── Technician: move the job on, with an Action & Proof log ──────────── */
 
 const LOG_ONLY = "" as const;
 
@@ -32,7 +32,6 @@ export function WorkLogControl({
   const [proof, setProof] = useState("");
   const [itemId, setItemId] = useState("");
   const inStock = stock.filter((i) => i.quantity > 0);
-  const ready = action.trim().length >= 3 && proof.trim().length >= 10;
 
   return (
     <ActionForm
@@ -64,10 +63,10 @@ export function WorkLogControl({
       </div>
       <input type="hidden" name="stage" value={to} />
 
-      <Field label="Action taken" hint="What did you do?">
+      <Field label="Action taken (optional)" hint="What did you do?">
         <Input name="logAction" value={action} onChange={(e) => setAction(e.target.value)} placeholder="e.g. Replaced display assembly" className="h-9" />
       </Field>
-      <Field label="Proof / findings" hint="Test results, readings, what you verified">
+      <Field label="Proof / findings (optional)" hint="Test results, readings, what you verified">
         <Textarea
           name="logProof"
           value={proof}
@@ -103,8 +102,8 @@ export function WorkLogControl({
           <input type="checkbox" name="showCustomer" className="size-4 accent-[#1d1d1f]" />
           Show note to customer
         </label>
-        <SubmitButton size="sm" pendingText="Saving…" disabled={!ready}>
-          {to ? (to === "quality_check" ? "Send to QA" : `Log & move to ${STAGE_LABEL[to]}`) : "Save work log"}
+        <SubmitButton pendingText="Saving…">
+          {to ? (to === "quality_check" ? "Send to QA" : "Next") : "Save work log"}
         </SubmitButton>
       </div>
     </ActionForm>
@@ -150,8 +149,8 @@ export function QaPanel({ ticketId, techName }: { ticketId: string; techName: st
       <ChecklistInput name="checklist" initial={QA_CHECKS.map((c) => ({ key: c.key, label: c.label, result: "not_tested" as const }))} />
       {mode === "reject" ? (
         <>
-          <Field label="Reason for sending back">
-            <Textarea name="reason" required minLength={5} placeholder="What failed? The technician sees this." className="min-h-[70px]" />
+          <Field label="Reason for sending back (optional)">
+            <Textarea name="reason" placeholder="What failed? The technician sees this." className="min-h-[70px]" />
           </Field>
           <input type="hidden" name="result" value="rejected" />
           <SubmitButton variant="secondary" pendingText="Sending back…">
@@ -185,7 +184,6 @@ export function PaymentPanel({ ticketId, due }: { ticketId: string; due: number 
     [count, coins],
   );
   const change = tendered - due;
-  const upiOk = UPI_REF.test(ref.trim());
   const cashOk = tendered >= due;
 
   if (due <= 0) return <p className="flex items-center gap-2 text-[13px] text-ok"><CheckCircle2 className="size-4" /> Fully paid.</p>;
@@ -212,7 +210,7 @@ export function PaymentPanel({ ticketId, due }: { ticketId: string; due: number 
       </Field>
 
       {mode === "upi" ? (
-        <Field label="UPI transaction number" hint="Required. Find it in the customer’s payment app (UTR).">
+        <Field label="UPI transaction number" hint="Optional. Find it in the customer’s payment app (UTR).">
           <Input
             name="reference"
             value={ref}
@@ -226,7 +224,7 @@ export function PaymentPanel({ ticketId, due }: { ticketId: string; due: number 
         <CashCounter count={count} setCount={setCount} coins={coins} setCoins={setCoins} tendered={tendered} change={change} />
       )}
 
-      <SubmitButton pendingText="Recording…" disabled={mode === "upi" ? !upiOk : !cashOk}>
+      <SubmitButton pendingText="Recording…">
         Complete payment
       </SubmitButton>
       {mode === "cash" && !cashOk && tendered > 0 && (

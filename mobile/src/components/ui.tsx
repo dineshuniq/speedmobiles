@@ -15,6 +15,7 @@ import {
   type ViewStyle,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useToast } from "@/components/toast";
 import { STAGE_LABEL, STAGE_TONE, type Stage } from "@/lib/domain";
 import { tap } from "@/lib/haptics";
 import { C, R, S, T, TOUCH, shadow } from "@/lib/theme";
@@ -39,7 +40,7 @@ export function Button({
   variant = "primary",
   size = "md",
   loading,
-  disabled,
+  missing,
   onPress,
   style,
   full,
@@ -49,21 +50,24 @@ export function Button({
   variant?: Variant;
   size?: "sm" | "md" | "lg";
   loading?: boolean;
-  disabled?: boolean;
+  /** What still has to be filled in. The button never greys out: pressing it says this instead. */
+  missing?: string | null | false;
   onPress?: () => void;
   style?: StyleProp<ViewStyle>;
   full?: boolean;
 }) {
+  const toast = useToast();
   const v = VARIANT[variant];
   const h = size === "lg" ? 60 : size === "md" ? TOUCH : 40;
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityState={{ disabled: !!(disabled || loading), busy: !!loading }}
-      disabled={disabled || loading}
+      accessibilityState={{ disabled: !!loading, busy: !!loading }}
+      disabled={loading}
       onPress={() => {
         tap();
-        onPress?.();
+        if (missing) toast({ text: missing, tone: "bad" });
+        else onPress?.();
       }}
       style={({ pressed }) => [
         styles.btn,
@@ -73,7 +77,7 @@ export function Button({
           backgroundColor: v.bg,
           borderColor: v.border ?? v.bg,
           borderWidth: v.border ? 1 : 0,
-          opacity: disabled ? 0.4 : pressed ? 0.82 : 1,
+          opacity: pressed ? 0.82 : 1,
           transform: [{ scale: pressed ? 0.98 : 1 }],
         },
         full && { alignSelf: "stretch" },

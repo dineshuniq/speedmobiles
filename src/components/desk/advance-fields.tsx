@@ -38,7 +38,7 @@ export function AdvanceFields({ values, size = "md" }: { values: AdvanceValues; 
         </Field>
       )}
       {paid && mode === "upi" && (
-        <Field label="UPI transaction number" htmlFor="advanceReference" error={e.advanceReference} hint="The UTR in the customer’s payment app." className="sm:col-span-2">
+        <Field label="UPI transaction number" htmlFor="advanceReference" error={e.advanceReference} hint="Optional. The UTR in the customer’s payment app." className="sm:col-span-2">
           <Input id="advanceReference" name="advanceReference" defaultValue={values.advanceReference ?? ""} autoComplete="off" placeholder="e.g. 412345678901" className={cn(h, "font-mono uppercase")} />
         </Field>
       )}

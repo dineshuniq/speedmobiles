@@ -101,7 +101,7 @@ export default function NewInventoryItem() {
           <Chip key={b.id} label={b.name} selected={branchId === b.id} onPress={() => set("branchId")(b.id)} />
         ))}
       </Row>
-      <Button title="Add to stock" icon="plus" size="lg" loading={create.isPending} disabled={f.name.trim().length < 2 || !branchId || (Number(f.initialQuantity) > 0 && !f.batchNo.trim())} onPress={() => create.mutate()} />
+      <Button title="Add to stock" icon="plus" size="lg" loading={create.isPending} missing={f.name.trim().length < 2 ? "Enter the item name." : !branchId ? "Choose a branch." : Number(f.initialQuantity) > 0 && !f.batchNo.trim() && "Enter the batch number."} onPress={() => create.mutate()} />
       </ScrollView>
     </KeyboardAvoid>
   );

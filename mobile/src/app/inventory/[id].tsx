@@ -86,8 +86,12 @@ function ItemView({ item }: { item: InventoryDetail }) {
     tap();
     setN((x) => Math.max(1, mode === "write_off" ? Math.min(item.quantity, x + d) : x + d));
   };
-  const okReceive = batchNo.trim().length > 0 && (codeList.length === 0 || codeList.length === n);
-  const okWriteOff = note.trim().length > 0 && n <= item.quantity;
+  const missing =
+    mode === "stock_in"
+      ? !batchNo.trim()
+        ? "Enter the batch number."
+        : codeList.length > 0 && codeList.length !== n && `Enter ${n} product code${n === 1 ? "" : "s"}, or leave it blank.`
+      : n > item.quantity && `Only ${item.quantity} in stock.`;
 
   return (
     <KeyboardAvoid hasHeader style={{ backgroundColor: C.bg }}>
@@ -161,7 +165,7 @@ function ItemView({ item }: { item: InventoryDetail }) {
         <TextInput
           value={note}
           onChangeText={setNote}
-          placeholder={mode === "stock_in" ? "Invoice / note (optional)" : "Reason, e.g. damaged on arrival (required)"}
+          placeholder={mode === "stock_in" ? "Invoice / note (optional)" : "Reason, e.g. damaged on arrival (optional)"}
           placeholderTextColor={C.subtle}
           style={{ height: 46, borderWidth: 1, borderColor: C.lineStrong, borderRadius: R.md, paddingHorizontal: 14, fontSize: 16, color: C.ink, backgroundColor: C.surface }}
         />
@@ -171,7 +175,7 @@ function ItemView({ item }: { item: InventoryDetail }) {
           size="lg"
           variant={mode === "stock_in" ? "success" : "danger"}
           loading={adjust.isPending}
-          disabled={mode === "stock_in" ? !okReceive : !okWriteOff}
+          missing={missing}
           onPress={() => adjust.mutate()}
         />
       </Card>

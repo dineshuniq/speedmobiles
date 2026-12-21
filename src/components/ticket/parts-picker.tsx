@@ -90,14 +90,14 @@ export function PartsPicker({ ticketId, items, device }: { ticketId: string; ite
                 <span className={cn("shrink-0 text-[12px] font-semibold tabular-nums", out ? "text-bad" : i.quantity <= 2 ? "text-warn" : "text-muted")}>
                   {out ? "Out" : `${i.quantity} left`}
                 </span>
-                <button
+                {!out && <button
                   type="button"
-                  disabled={out || pending}
+                  disabled={pending}
                   onClick={() => use(i.id)}
-                  className="h-8 shrink-0 rounded-full bg-ink px-3.5 text-[13px] font-medium text-white transition-opacity hover:bg-black disabled:opacity-30"
+                  className="h-8 shrink-0 rounded-full bg-ink px-3.5 text-[13px] font-medium text-white transition-opacity hover:bg-black"
                 >
                   {busyId === i.id ? "Adding…" : "Use"}
-                </button>
+                </button>}
               </li>
             );
           })}

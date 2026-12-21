@@ -3,7 +3,7 @@
 import { Combine, Pencil, Plus, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { Card, EmptyState } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { deleteDeviceModel, mergeDeviceModel } from "@/server/actions/devices";
@@ -130,7 +130,7 @@ export function DeviceAdmin({ rows, all, filtered }: { rows: Row[]; all: { id: s
 
 function IconBtn({ label, children, ...p }: React.ComponentProps<"button"> & { label: string }) {
   return (
-    <button type="button" aria-label={label} title={label} className="grid size-8 place-items-center rounded-full text-muted hover:bg-black/[0.05] hover:text-ink disabled:opacity-40" {...p}>
+    <button type="button" aria-label={label} title={label} className="grid size-8 place-items-center rounded-full text-muted hover:bg-black/[0.05] hover:text-ink" {...p}>
       {children}
     </button>
   );
@@ -138,22 +138,23 @@ function IconBtn({ label, children, ...p }: React.ComponentProps<"button"> & { l
 
 function MergeBox({ from, options, pending, onCancel, onMerge }: { from: Row; options: { id: string; label: string }[]; pending: boolean; onCancel: () => void; onMerge: (into: string) => void }) {
   const [into, setInto] = useState("");
+  const picker = useRef<HTMLSelectElement>(null);
   return (
     <div className="mt-3 flex flex-col gap-3 rounded-2xl bg-canvas p-4">
       <p className="text-[13px] text-ink-2">
         Merge <strong>{from.label}</strong> into another entry. Its {from.items} stock item(s) and {from.jobs} job(s) move across, then it is removed.
       </p>
       <div className="flex flex-wrap gap-2">
-        <select value={into} onChange={(e) => setInto(e.target.value)} className="h-10 min-w-[240px] flex-1 rounded-xl border border-line bg-surface px-3 text-[14px]">
+        <select ref={picker} value={into} onChange={(e) => setInto(e.target.value)} className="h-10 min-w-[240px] flex-1 rounded-xl border border-line bg-surface px-3 text-[14px]">
           <option value="">Choose the device to keep…</option>
           {options.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
         </select>
         <button type="button" onClick={onCancel} className="h-10 rounded-full px-4 text-[13px] text-muted hover:text-ink">Cancel</button>
         <button
           type="button"
-          disabled={!into || pending}
-          onClick={() => confirm(`Merge ${from.label} into ${options.find((o) => o.id === into)?.label}? This can't be undone.`) && onMerge(into)}
-          className="h-10 rounded-full bg-ink px-4 text-[13px] font-medium text-white disabled:opacity-40"
+          disabled={pending}
+          onClick={() => !into ? picker.current?.focus() : confirm(`Merge ${from.label} into ${options.find((o) => o.id === into)?.label}? This can't be undone.`) && onMerge(into)}
+          className="h-10 rounded-full bg-ink px-4 text-[13px] font-medium text-white"
         >
           Merge
         </button>

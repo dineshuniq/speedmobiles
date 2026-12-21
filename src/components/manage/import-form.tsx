@@ -86,7 +86,7 @@ export function ImportForm({ branches, defaultBranchId }: { branches: { id: stri
             </span>
             <Button
               size="sm"
-              disabled={pending || !branchId}
+              disabled={pending}
               onClick={() => start(async () => setResult(await importInventory(rows, branchId || null)))}
             >
               {pending ? "Importing…" : `Import ${rows.length} row${rows.length === 1 ? "" : "s"}`}

@@ -26,7 +26,7 @@ import { ButtonLink } from "@/components/ui/button";
 import { Card, CardHeader, DL } from "@/components/ui/card";
 import { Pill, PublicStatusPill, StagePill } from "@/components/ui/status";
 import { PUBLIC_STATUS_LABEL, SERVICE_TYPE_LABEL, STAGE_LABEL, STAGE_TO_PUBLIC, jobSheetToSlug } from "@/lib/job-sheet";
-import { PAYMENT_MODE_LABEL } from "@/lib/job-sheet";
+import { NO_INFO, PAYMENT_MODE_LABEL } from "@/lib/job-sheet";
 import { ROLE_LABEL } from "@/lib/permissions";
 import { cn, fmtDate, fmtDateTime, formatINR, paiseToRupeesInput, timeAgo, toDateInput, toTimeInput } from "@/lib/utils";
 import type { Actor, TicketCaps } from "@/server/access";
@@ -169,7 +169,7 @@ export function TicketWorkspace({
             <Card>
               <CardHeader
                 title={caps.proofRequired ? "Update progress" : "Status"}
-                description={caps.proofRequired ? "Log what you did and the proof before moving the job on." : `Customer sees “${PUBLIC_STATUS_LABEL[pub]}”.`}
+                description={caps.proofRequired ? "Add what you did and found, then press Next. Anything left blank is saved as “No information”." : `Customer sees “${PUBLIC_STATUS_LABEL[pub]}”.`}
               />
               <div className="px-6 pb-6">
                 {caps.proofRequired ? (
@@ -255,7 +255,7 @@ export function TicketWorkspace({
                 )}
                 {t.advanceMode && (
                   <p className="mt-4 flex items-center justify-between gap-3 border-t border-line pt-3 text-[13px]">
-                    <span><span className="font-medium">Advance · {PAYMENT_MODE_LABEL[t.advanceMode]}</span>{t.advanceReference && <span className="ml-1.5 font-mono text-[12px] text-muted">{t.advanceReference}</span>}</span>
+                    <span><span className="font-medium">Advance · {PAYMENT_MODE_LABEL[t.advanceMode]}</span>{t.advanceMode === "upi" && <span className="ml-1.5 font-mono text-[12px] text-muted">{t.advanceReference ?? NO_INFO}</span>}</span>
                     <span className="font-semibold tabular-nums">{formatINR(t.advancePaid - t.payments.reduce((a, p) => a + p.amount, 0), { decimals: true })}</span>
                   </p>
                 )}
@@ -265,7 +265,7 @@ export function TicketWorkspace({
                       <li key={p.id} className="flex items-center justify-between gap-3 py-2">
                         <span className="min-w-0">
                           <span className="font-medium">{PAYMENT_MODE_LABEL[p.mode]}</span>
-                          {p.reference && <span className="ml-1.5 font-mono text-[12px] text-muted">{p.reference}</span>}
+                          {p.mode === "upi" && <span className="ml-1.5 font-mono text-[12px] text-muted">{p.reference ?? NO_INFO}</span>}
                           <span className="block text-[11px] text-subtle">{p.receivedBy?.name ?? "—"} · {fmtDateTime(p.createdAt)}</span>
                         </span>
                         <span className="font-semibold tabular-nums">{formatINR(p.amount, { decimals: true })}</span>

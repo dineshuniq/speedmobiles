@@ -115,7 +115,7 @@ export function DevicePicker({ value, onChange, canCreate = true, label = "Devic
           <Input label="Model" value={nd.model} onChangeText={(v) => setNd({ ...nd, model: v })} placeholder="13 Pro" />
           <Row gap={8}>
             <Button title="Cancel" variant="ghost" size="sm" onPress={() => setAdding(false)} />
-            <Button title="Add device" icon="plus" size="sm" style={{ flex: 1 }} disabled={!nd.brand.trim() || !nd.model.trim()} loading={create.isPending} onPress={() => create.mutate()} />
+            <Button title="Add device" icon="plus" size="sm" style={{ flex: 1 }} missing={(!nd.brand.trim() || !nd.model.trim()) && "Fill in the brand and model."} loading={create.isPending} onPress={() => create.mutate()} />
           </Row>
         </View>
       )}

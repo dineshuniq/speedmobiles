@@ -5,7 +5,7 @@ type Variant = "primary" | "secondary" | "ghost" | "danger" | "subtle" | "succes
 type Size = "sm" | "md" | "lg";
 
 const base =
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full font-medium tracking-[-0.01em] transition-[background-color,border-color,color,box-shadow,transform] duration-150 select-none outline-none focus-visible:ring-4 focus-visible:ring-ink/10 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-45";
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full font-medium tracking-[-0.01em] transition-[background-color,border-color,color,box-shadow,transform] duration-150 select-none outline-none focus-visible:ring-4 focus-visible:ring-ink/10 active:scale-[0.98] disabled:pointer-events-none";
 
 const variants: Record<Variant, string> = {
   primary: "bg-ink text-white hover:bg-black shadow-[0_1px_2px_rgb(0_0_0/0.2)]",

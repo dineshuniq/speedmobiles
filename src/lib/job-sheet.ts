@@ -179,3 +179,6 @@ export function normalizeMobile(input: string): string {
   // Drop only a real country code or leading 0; an extra digit stays, so it is caught as a typo.
   return input.replace(/\D/g, "").replace(/^(?:0{0,2}91|0)(?=\d{10}$)/, "");
 }
+
+/** What gets recorded when staff leave a text field blank. Buttons never wait for optional text. */
+export const NO_INFO = "No information";

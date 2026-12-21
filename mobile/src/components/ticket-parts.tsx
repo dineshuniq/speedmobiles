@@ -235,17 +235,15 @@ export function StageSheet({ visible, onClose, current, stages, onPick }: {
               <Switch value={showCustomer} onValueChange={setShowCustomer} trackColor={{ true: C.ok }} />
             </Row>
           )}
-          <Button
-            title={to ? `Move to ${STAGE_LABEL[to]}` : "Pick a stage"}
+          {to && <Button
+            title={`Move to ${STAGE_LABEL[to]}`}
             size="lg"
-            disabled={!to}
             onPress={() => {
-              if (!to) return;
               onPick(to, note.trim(), showCustomer);
               close();
             }}
             style={{ marginTop: 6 }}
-          />
+          />}
       </ScrollView>
     </BottomSheet>
   );

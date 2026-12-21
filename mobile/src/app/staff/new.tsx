@@ -47,7 +47,7 @@ export default function NewStaff() {
         <Input label="Temporary password" value={f.password} onChangeText={(v) => setF({ ...f, password: v })} autoCapitalize="none" autoCorrect={false} error={errors.password?.[0]} />
         <Text style={T.small}>Generated for you. Share it privately; they can be asked to change it.</Text>
       </View>
-      <Button title="Create account" icon="user-plus" size="lg" loading={create.isPending} disabled={!f.name || !f.email || f.password.length < 8 || !branchIds.length} onPress={() => create.mutate()} />
+      <Button title="Create account" icon="user-plus" size="lg" loading={create.isPending} missing={!f.name ? "Enter the full name." : !f.email ? "Enter a login ID or email." : f.password.length < 8 ? "The password needs at least 8 characters." : !branchIds.length && "Choose a branch."} onPress={() => create.mutate()} />
       </ScrollView>
     </KeyboardAvoid>
   );

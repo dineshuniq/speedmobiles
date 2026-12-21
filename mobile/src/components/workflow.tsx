@@ -70,8 +70,6 @@ export function WorkLogSheet({ t, visible, onClose }: { t: TicketDetail; visible
     onClose();
   };
 
-  const okAction = action.trim().length >= 3;
-  const okProof = proof.trim().length >= 1;
   const s = q.trim().toLowerCase();
   const items = (stock.data ?? []).filter((i) => i.quantity > 0 && (s ? `${i.name} ${i.category} ${i.compatibleWith ?? ""}`.toLowerCase().includes(s) : i.fit >= 2)).slice(0, 12);
 
@@ -79,7 +77,7 @@ export function WorkLogSheet({ t, visible, onClose }: { t: TicketDetail; visible
     <BottomSheet visible={visible} onClose={close} maxHeight="92%">
       <ScrollView contentContainerStyle={{ padding: S.xl, gap: 12 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
           <Text style={T.title}>Log work</Text>
-          <Text style={T.small}>Every step needs what you did and how you checked it. Your name and the time are saved with it.</Text>
+          <Text style={T.small}>Say what you did and how you checked it. Anything left blank is saved as “No information”, with your name and the time.</Text>
 
           <Text style={sub}>Then move the job to</Text>
           <Row wrap gap={8}>
@@ -94,15 +92,14 @@ export function WorkLogSheet({ t, visible, onClose }: { t: TicketDetail; visible
             </View>
           )}
 
-          <Input label="Action taken" value={action} onChangeText={setAction} placeholder="Replaced battery, cleaned charging port…" error={action && !okAction ? "At least 3 characters." : undefined} />
+          <Input label="Action taken (optional)" value={action} onChangeText={setAction} placeholder="Replaced battery, cleaned charging port…" />
           <Input
-            label="Proof / test result"
+            label="Proof / test result (optional)"
             value={proof}
             onChangeText={setProof}
             multiline
             style={{ height: 100, textAlignVertical: "top", paddingTop: 12 }}
             placeholder="Charged 20→45% in 30 min, battery health 100%, no heating"
-            error={proof && !okProof ? "Enter a proof or test result." : undefined}
           />
 
           {t.caps.parts && (
@@ -153,7 +150,6 @@ export function WorkLogSheet({ t, visible, onClose }: { t: TicketDetail; visible
             title={to ? (to === "quality_check" ? "Save & send to QA" : `Save & move to ${STAGE_LABEL[to]}`) : "Save work log"}
             icon="check"
             size="lg"
-            disabled={!okAction || !okProof}
             loading={post.isPending}
             onPress={() =>
               post.mutate(
@@ -177,7 +173,6 @@ export function QaBlock({ t }: { t: TicketDetail }) {
   const post = useTicketPost(t.id, "qa");
   const fixed = checks.repair_verified === "working";
   const failed = QA_CHECKS.filter((c) => checks[c.key] === "not_working").map((c) => c.label);
-  const canSubmit = result === "approved" ? fixed && (!failed.length || !!reason.trim()) : reason.trim().length >= 5;
 
   return (
     <>
@@ -191,19 +186,18 @@ export function QaBlock({ t }: { t: TicketDetail }) {
         {result === "approved" && !fixed && <Text style={{ color: C.warn, fontSize: 13.5 }}>Mark “Problem fixed” as working to approve.</Text>}
         {result === "approved" && failed.length > 0 && <Text style={{ color: C.warn, fontSize: 13.5 }}>Not working: {failed.join(", ")}. These will be noted on the job.</Text>}
         <Input
-          label={result === "rejected" ? "Reason (sent to the specialist)" : failed.length ? "Note about what isn’t working (required)" : "Note (optional)"}
+          label={result === "rejected" ? "Reason (optional, sent to the specialist)" : failed.length ? "Note about what isn’t working (optional)" : "Note (optional)"}
           value={reason}
           onChangeText={setReason}
           multiline
           style={{ height: 88, textAlignVertical: "top", paddingTop: 12 }}
           placeholder={result === "rejected" ? "Earpiece still crackles on calls" : ""}
-          error={result === "rejected" && reason && reason.trim().length < 5 ? "Say what needs fixing." : undefined}
         />
         <Button
           title={result === "approved" ? "Approve · mark Done" : "Reject · reopen job"}
           icon={result === "approved" ? "check-circle" : "corner-up-left"}
           variant={result === "approved" ? "success" : "danger"}
-          disabled={!canSubmit}
+          missing={result === "approved" && !fixed && "Mark “Problem fixed” as working to approve."}
           loading={post.isPending}
           onPress={() => post.mutate({ result, reason: reason.trim() || null, checklist: QA_CHECKS.map((c) => ({ key: c.key, result: checks[c.key] })) })}
         />
@@ -246,7 +240,7 @@ export function PaymentBlock({ t }: { t: TicketDetail }) {
             </Row>
             {mode === "upi" ? (
               <Input
-                label="UPI transaction number"
+                label="UPI transaction number (optional)"
                 value={ref}
                 onChangeText={(v) => setRef(v.replace(/\s/g, "").toUpperCase())}
                 autoCapitalize="characters"
@@ -292,7 +286,7 @@ export function PaymentBlock({ t }: { t: TicketDetail }) {
               title={`Received ${inr(due)}`}
               icon="check"
               variant="success"
-              disabled={mode === "upi" ? !okUpi : change < 0}
+              missing={mode === "upi" ? !!ref && !okUpi && "The UPI number needs 6 to 35 letters or digits." : change < 0 && `Short by ${inr(-change)}. Count the cash again.`}
               loading={post.isPending}
               onPress={() =>
                 post.mutate(mode === "upi" ? { mode, reference: ref.trim() } : { mode, notes, coins: Number(coins) || 0 }, {
@@ -313,7 +307,7 @@ export function PaymentBlock({ t }: { t: TicketDetail }) {
                 {p.mode === "upi" ? "UPI" : "Cash"} · {inr(p.amount)}
               </Text>
               <Text style={T.small}>
-                {p.mode === "upi" ? `Ref ${p.reference}` : p.changeGiven ? `Got ${inr(p.tendered)}, change ${inr(p.changeGiven)}` : "Exact cash"}
+                {p.mode === "upi" ? `Ref ${p.reference ?? "No information"}` : p.changeGiven ? `Got ${inr(p.tendered)}, change ${inr(p.changeGiven)}` : "Exact cash"}
                 {p.receivedBy ? ` · ${p.receivedBy.name}` : ""}
               </Text>
             </View>

@@ -12,7 +12,7 @@ import { branches, customers, tickets, users } from "@/db/schema";
 import { loginEmail } from "@/lib/login-id";
 import { auth } from "@/lib/auth";
 import { appUrl } from "@/lib/app-url";
-import { formatJobSheetNo, jobSheetToSlug, normalizeMobile, parseJobSheetNo, type TicketStage } from "@/lib/job-sheet";
+import { NO_INFO, formatJobSheetNo, jobSheetToSlug, normalizeMobile, parseJobSheetNo, type TicketStage } from "@/lib/job-sheet";
 import { labelCopies, layoutLabels, toTspl } from "@/lib/labels";
 import { DESK_ROLES, STOCK_ROLES, type Role } from "@/lib/permissions";
 import { resolvePeriod } from "@/lib/period";
@@ -509,8 +509,7 @@ on("POST", "inventory/:id/receive", STOCK, async ({ actor, params, body }) => {
 });
 on("POST", "inventory/:id/write-off", STOCK, async ({ actor, params, body }) => {
   const b = await body();
-  const note = str(b.note);
-  if (!note) return json({ ok: false, message: "Give a reason for the correction.", errors: { note: ["Required."] } }, 400);
+  const note = str(b.note).trim() || NO_INFO;
   try {
     const after = await writeOffCore(actor, params[0], Math.abs(Number(b.quantity)), note);
     return json({ ok: true, message: `Now ${after} in stock.`, quantity: after });

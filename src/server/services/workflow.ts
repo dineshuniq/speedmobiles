@@ -1,7 +1,7 @@
 import "server-only";
 /**
  * Job workflow rules shared by the web and the mobile API.
- *  - Technician moves are proof-gated: each needs an Action & Proof log entry. A part
+ *  - Technician moves are proof-gated: each writes an Action & Proof log entry (blanks become “No information”). A part
  *    replacement logged with it is deducted from stock in the same transaction.
  *  - Quality check locks the job for the technician and routes it to the QA desk
  *    (the job's creator + the branch managers are notified).
@@ -14,7 +14,8 @@ import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import { payments, qaReviews, ticketEvents, ticketParts, ticketWorkLogs, tickets, users } from "@/db/schema";
-import { CASH_NOTES, CLOSED_STAGES, QA_CHECKS, STAGE_LABEL, type TicketStage } from "@/lib/job-sheet";
+import { CASH_NOTES, CLOSED_STAGES, NO_INFO, QA_CHECKS, STAGE_LABEL, type TicketStage } from "@/lib/job-sheet";
+import { UPI_REF } from "@/lib/payment";
 import { shortDevice } from "@/lib/devices";
 import { formatINR } from "@/lib/utils";
 import { authorizeTicket, type Actor } from "../access";
@@ -37,8 +38,8 @@ export function balanceDue(t: { finalAmount: number | null; estimatedCost: numbe
 }
 
 export const workLogSchema = z.object({
-  action: z.string().trim().min(3, "Say what you did (e.g. “Replaced battery”)."),
-  proof: z.string().trim().min(1, "Describe the proof: what you tested or observed."),
+  action: z.string().trim().transform((v) => v || NO_INFO),
+  proof: z.string().trim().transform((v) => v || NO_INFO),
   itemId: z
     .string()
     .trim()
@@ -71,12 +72,12 @@ export async function moveStageCore(actor: Actor, ticketId: string, input: MoveI
     if (caps.qaLocked && actor.role === "technician") return fail("This job is with the QA desk — it’s locked until QA approves or returns it.");
     return fail(`You can’t move this job from ${STAGE_LABEL[ticket.stage]} to ${STAGE_LABEL[to]}.`);
   }
-  if (!moving && !note && !input.workLog) return fail("Pick a different stage or add a note.");
+  if (!moving && !note && !input.workLog && !caps.proofRequired) return fail("Pick a different stage or add a note.");
 
   let log: z.infer<typeof workLogSchema> | null = null;
   if (input.workLog || caps.proofRequired) {
     if (caps.proofRequired && !caps.parts) return fail(caps.qaLocked ? "This job is with the QA desk — it’s locked until QA approves or returns it." : "You can’t work on this job right now.");
-    const p = workLogSchema.safeParse(input.workLog ?? {});
+    const p = workLogSchema.safeParse(input.workLog ?? { action: "", proof: "" });
     if (!p.success) return fail("Complete the Action & Proof log first.", z.flattenError(p.error).fieldErrors);
     log = p.data;
   }
@@ -135,7 +136,7 @@ export async function moveStageCore(actor: Actor, ticketId: string, input: MoveI
           ticketPartId: partId,
           authorId: actor.id,
         });
-        await tx.insert(ticketEvents).values({ ticketId, type: "work_log", body: `${log.action} — ${log.proof}`, authorId: actor.id });
+        await tx.insert(ticketEvents).values({ ticketId, type: "work_log", body: log.action === NO_INFO && log.proof === NO_INFO ? NO_INFO : `${log.action} — ${log.proof}`, authorId: actor.id });
       }
       if (moving && to) {
         await tx.insert(ticketEvents).values({
@@ -177,15 +178,15 @@ export async function qaDecisionCore(actor: Actor, ticketId: string, input: QaIn
   const { ticket } = await authorizeTicket(actor, ticketId, "qa");
   if (ticket.stage !== "quality_check") return fail("This job isn’t waiting for QA.");
   const checklist = parseChecks(input.checklist, QA_CHECKS);
-  const reason = input.reason?.trim() ?? "";
+  let reason = input.reason?.trim() ?? "";
   const full = (await db.query.tickets.findFirst({ where: eq(tickets.id, ticketId), columns: { jobSheetNo: true, brand: true, deviceType: true, model: true, assignedTechnicianId: true, doneAt: true } }))!;
 
   if (input.result === "approved") {
     const failed = checklist.filter((c) => c.result === "not_working");
     if (checklist.find((c) => c.key === "repair_verified")?.result !== "working") return fail("Confirm the reported problem is fixed before approving.", { checklist: ["Required."] });
-    if (failed.length && !reason) return fail(`Add a note for the failing checks (${failed.map((c) => c.label).join(", ")}) or return the job.`, { reason: ["Required when a check fails."] });
-  } else if (reason.length < 5) {
-    return fail("Give the technician a reason for returning the job.", { reason: ["At least 5 characters."] });
+    if (failed.length) reason ||= NO_INFO;
+  } else {
+    reason ||= NO_INFO;
   }
 
   const faulty = checklist.filter((c) => c.result === "not_working").map((c) => c.label);
@@ -235,9 +236,9 @@ export async function collectPaymentCore(actor: Actor, ticketId: string, input: 
   let change = 0;
   if (input.mode === "upi") {
     const ref = (input.reference ?? "").trim().toUpperCase();
-    if (!/^[A-Z0-9]{6,35}$/.test(ref)) return fail("Enter the UPI transaction / reference ID (6–35 letters or digits).", { reference: ["Required."] });
-    values = { ...values, reference: ref };
-    body = `Payment ${formatINR(due, { decimals: true })} by UPI · Ref ${ref}`;
+    if (ref && !UPI_REF.test(ref)) return fail("Check the UPI transaction number: 6 to 35 letters or digits.", { reference: ["6 to 35 letters or digits."] });
+    values = { ...values, reference: ref || null };
+    body = `Payment ${formatINR(due, { decimals: true })} by UPI · Ref ${ref || NO_INFO}`;
   } else {
     const denominations = CASH_NOTES.map((note) => ({ note, count: Math.max(0, Math.floor(Number(input.notes?.[String(note)] ?? 0)) || 0) })).filter((d) => d.count > 0);
     const coins = Math.max(0, Math.round(Number(input.coins ?? 0) * 100) || 0); // rupees → paise

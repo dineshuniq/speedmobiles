@@ -50,8 +50,8 @@ export function StageControl({ ticketId, current, stages }: { ticketId: string; 
           <input type="checkbox" name="showCustomer" className="size-4 accent-[#1d1d1f]" />
           Show note to customer
         </label>
-        <SubmitButton size="sm" pendingText="Updating…" disabled={to === current}>
-          Move to {STAGE_LABEL[to]}
+        <SubmitButton size="sm" pendingText="Updating…">
+          {to === current ? "Save note" : `Move to ${STAGE_LABEL[to]}`}
         </SubmitButton>
       </div>
     </ActionForm>

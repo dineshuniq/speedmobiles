@@ -83,7 +83,7 @@ export default function StaffDetail() {
               title="Save role & branches"
               icon="save"
               variant="secondary"
-              disabled={!branchIds.length || (!role && !picked)}
+              missing={!branchIds.length ? "Choose a branch." : !role && !picked && "Nothing has changed yet."}
               loading={run.isPending}
               onPress={() => run.mutate({ path: "", method: "PATCH", body: { role: role ?? s.role, branchId: branchIds[0], branchIds } })}
             />
@@ -96,7 +96,7 @@ export default function StaffDetail() {
         <Input value={pw} onChangeText={setPw} placeholder="New password (8+ characters)" autoCapitalize="none" autoCorrect={false} />
         <Row gap={10}>
           <Button title="Generate" icon="refresh-cw" variant="secondary" onPress={() => setPw(makePassword())} />
-          <Button title="Set password" variant="primary" style={{ flex: 1 }} disabled={pw.length < 8} loading={run.isPending} onPress={() => run.mutate({ path: "password", body: { password: pw } })} />
+          <Button title="Set password" variant="primary" style={{ flex: 1 }} missing={pw.length < 8 && "The password needs at least 8 characters."} loading={run.isPending} onPress={() => run.mutate({ path: "password", body: { password: pw } })} />
         </Row>
         <Text style={T.small}>They’ll be signed out and must use the new password. Share it privately.</Text>
       </Card>
