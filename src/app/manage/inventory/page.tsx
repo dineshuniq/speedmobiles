@@ -123,7 +123,7 @@ export default async function InventoryPage({ searchParams }: PageProps<"/manage
                 {c.category}
                 <span className="font-normal text-muted">{c.items.length} item{c.items.length === 1 ? "" : "s"}</span>
               </p>
-              <ItemRows items={c.items} linkable={unlinked && actor.role === "admin"} />
+              <ItemRows items={c.items} linkable={unlinked && actor.role !== "front_desk"} />
             </Card>
           ))}
         </div>

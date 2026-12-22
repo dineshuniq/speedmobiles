@@ -240,7 +240,9 @@ export type InventoryDetail = Omit<InventoryRow, "branchName" | "deviceLabel" | 
   audit: { id: string; action: string; summary: string; createdAt: string; author: string | null }[];
   /** Other active branches units can be moved to. */
   moveTo?: { id: string; name: string }[];
-  /** Administrators edit, write off and hide items. */
+  /** Managers and admins edit price, alert level and shelf. */
+  canEditDetails?: boolean;
+  /** Administrators write off and hide items. */
   canEdit?: boolean;
   untracked: number;
 };

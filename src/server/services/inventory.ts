@@ -14,7 +14,7 @@ import { z } from "zod";
 import { db } from "@/db";
 import { branches, inventoryAuditLogs, inventoryItemDevices, inventoryItems, inventoryMovements, stockUnits, ticketEvents, ticketParts } from "@/db/schema";
 import { INVENTORY_CATEGORIES } from "@/lib/inventory";
-import { STOCK_ADMIN_ROLES, STOCK_ROLES } from "@/lib/permissions";
+import { STOCK_ADMIN_ROLES, STOCK_EDIT_ROLES, STOCK_ROLES } from "@/lib/permissions";
 import { formatINR, isRealDate, rupeesToPaise } from "@/lib/utils";
 import type { Actor } from "../access";
 import { authorizeTicket, inScope } from "../access";
@@ -50,7 +50,12 @@ export function canManageStock(actor: Actor, branchId: string) {
   return STOCK_ROLES.includes(actor.role) && inScope(actor, branchId);
 }
 
-/** Edit an item, write off, hide or delete: administrators only. */
+/** Edit an item's details: managers and admins. Each save is logged with the old and new values. */
+export function canEditDetails(actor: Actor, branchId: string) {
+  return STOCK_EDIT_ROLES.includes(actor.role) && inScope(actor, branchId);
+}
+
+/** Write off, hide or delete: administrators only. */
 export function canEditStock(actor: Actor, branchId: string) {
   return STOCK_ADMIN_ROLES.includes(actor.role) && inScope(actor, branchId);
 }
@@ -507,8 +512,8 @@ export async function importInventoryCore(actor: Actor, rawRows: Record<string, 
         });
         let itemId: string;
         if (existing) {
-          // Prices, alert level and shelf of an existing item are only changed by an administrator.
-          if (STOCK_ADMIN_ROLES.includes(actor.role)) await tx
+          // Prices, alert level and shelf of an existing item are only changed by a manager or admin.
+          if (STOCK_EDIT_ROLES.includes(actor.role)) await tx
             .update(inventoryItems)
             .set({
               ...(r.cost != null && { costPrice: r.cost }),

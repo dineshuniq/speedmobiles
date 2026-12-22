@@ -29,6 +29,8 @@ export default async function InventoryItemPage({ params }: PageProps<"/manage/i
   const margin = item.sellPrice != null && item.costPrice != null ? item.sellPrice - item.costPrice : null;
   const inStock = item.units.filter((u) => u.status === "in_stock");
   const isAdmin = actor.role === "admin";
+  const canEdit = isAdmin || actor.role === "manager";
+  const edits = item.audit.filter((a) => a.action === "item_updated" || a.action === "item_created");
   const moveTo = all.filter((b) => b.id !== item.branchId).map((b) => ({ id: b.id, name: b.name }));
 
   // Main device first, then the rest A→Z.
@@ -89,7 +91,7 @@ export default async function InventoryItemPage({ params }: PageProps<"/manage/i
             )}
           </Card>
 
-          {isAdmin && <Card className="p-6 sm:p-7">
+          {canEdit && <Card className="p-6 sm:p-7">
             <InventoryItemForm
               action={saveInventoryItem.bind(null, item.id)}
               branches={branches}
@@ -101,6 +103,22 @@ export default async function InventoryItemPage({ params }: PageProps<"/manage/i
               }}
             />
           </Card>}
+
+          <Card className="overflow-hidden">
+            <CardHeader title="Edit history" description="Every change to the details: what it was, what it became, who changed it and when." />
+            {edits.length ? (
+              <ul className="divide-y divide-line/80 border-t border-line/80">
+                {edits.map((a) => (
+                  <li key={a.id} className="px-6 py-2.5 text-[13px]">
+                    <p>{a.summary}</p>
+                    <p className="text-[12px] text-muted">{a.author ?? "System"} · {fmtDateTime(a.createdAt)}</p>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <EmptyState title="Not edited yet" />
+            )}
+          </Card>
 
           <Card className="overflow-hidden">
             <CardHeader title="Stock history" description="Every quantity change, who made it and why." />
@@ -206,7 +224,7 @@ export default async function InventoryItemPage({ params }: PageProps<"/manage/i
             </div>
           </Card>
           </>}
-          {!isAdmin && <p className="px-1 text-[12px] text-muted">Changing details, writing off, hiding or deleting this item is done by an administrator.</p>}
+          {!isAdmin && <p className="px-1 text-[12px] text-muted">{canEdit ? "Writing off, hiding or deleting this item is done by an administrator." : "Changing details, writing off, hiding or deleting this item is done by a manager or administrator."}</p>}
         </div>
       </div>
     </>

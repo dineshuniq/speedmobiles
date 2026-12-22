@@ -3,12 +3,14 @@ import { Plus } from "lucide-react";
 import { after } from "next/server";
 import { SearchBox } from "@/components/desk/search-box";
 import { TicketList } from "@/components/desk/ticket-list";
+import { ActionLog } from "@/components/manage/lists";
 import { ButtonLink } from "@/components/ui/button";
 import { Card, CardHeader, PageHeader, Stat } from "@/components/ui/card";
 import { getActor } from "@/server/access";
 import { DESK_ROLES } from "@/lib/permissions";
 import { purgeExpiredCredentials } from "@/server/purge";
 import { getDeskDashboard } from "@/server/queries/tickets";
+import { getActionLog } from "@/server/queries/manager";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
@@ -19,7 +21,8 @@ function greeting() {
 
 export default async function DeskDashboard() {
   const actor = await getActor(...DESK_ROLES);
-  const d = await getDeskDashboard(actor.branchIds);
+  const isAdmin = actor.role === "admin";
+  const [d, log] = await Promise.all([getDeskDashboard(actor.branchIds), isAdmin ? getActionLog(actor.branchIds, { limit: 12 }) : null]);
   after(purgeExpiredCredentials); // belt-and-braces alongside the daily cron
   const showBranch = actor.branchIds === null || actor.branchIds.length > 1;
 
@@ -70,6 +73,16 @@ export default async function DeskDashboard() {
           )}
         </Card>
 
+        {log ? (
+          <Card className="overflow-hidden">
+            <CardHeader
+              title="Activity log"
+              description="Who did what, newest first."
+              action={<ButtonLink href="/manage/log" variant="ghost" size="sm">View all</ButtonLink>}
+            />
+            <ActionLog rows={log} />
+          </Card>
+        ) : (
         <Card>
           <CardHeader
             title="Recently checked by customers"
@@ -85,6 +98,7 @@ export default async function DeskDashboard() {
             empty={{ title: "No lookups yet", description: "When a customer scans their QR or checks status online, it shows up here." }}
           />
         </Card>
+        )}
       </div>
     </>
   );

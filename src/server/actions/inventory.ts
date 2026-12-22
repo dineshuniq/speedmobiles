@@ -8,11 +8,11 @@ import { NO_INFO } from "@/lib/job-sheet";
 import { db } from "@/db";
 import { deviceModels, inventoryAuditLogs, inventoryItemDevices, inventoryItems, inventoryMovements, stockUnits, ticketParts } from "@/db/schema";
 import { deviceLabel } from "@/lib/devices";
-import { STOCK_ADMIN_ROLES, STOCK_ROLES } from "@/lib/permissions";
+import { STOCK_ADMIN_ROLES, STOCK_EDIT_ROLES, STOCK_ROLES } from "@/lib/permissions";
 import { amountError, formatINR, isRealDate, rupeesToPaise } from "@/lib/utils";
 import { getActor } from "../access";
 import { DeviceError, findOrCreateDeviceModel, setItemDevices } from "../services/devices";
-import { canEditStock, canManageStock, fitStockOnTicket, importInventoryCore, moveStockCore, stockInCore, stockInTx, StockError, writeOffCore, type ImportResult } from "../services/inventory";
+import { canEditDetails, canEditStock, canManageStock, fitStockOnTicket, importInventoryCore, moveStockCore, stockInCore, stockInTx, StockError, writeOffCore, type ImportResult } from "../services/inventory";
 import type { ActionState } from "./tickets";
 
 const opt = z
@@ -59,7 +59,7 @@ const refresh = () => revalidatePath("/", "layout");
 
 /** Create (id = null) or edit an item. Quantity is never edited here — use stock in / write off. */
 export async function saveInventoryItemCore(id: string | null, form: FormData): Promise<ActionState & { id?: string }> {
-  const actor = await getActor(...(id ? STOCK_ADMIN_ROLES : STOCK_ROLES));
+  const actor = await getActor(...(id ? STOCK_EDIT_ROLES : STOCK_ROLES));
   const p = itemSchema.safeParse({
     ...Object.fromEntries(Object.keys(itemSchema.shape).map((k) => [k, s(form, k)])),
     initialQuantity: s(form, "initialQuantity") || "0",
@@ -80,7 +80,7 @@ export async function saveInventoryItemCore(id: string | null, form: FormData): 
 
   if (id) {
     const cur = await db.query.inventoryItems.findFirst({ where: eq(inventoryItems.id, id) });
-    if (!cur || !canEditStock(actor, cur.branchId)) return { ok: false, message: "Item not found." };
+    if (!cur || !canEditDetails(actor, cur.branchId)) return { ok: false, message: "Item not found." };
   }
   if (d.sku) {
     const clash = await db.query.inventoryItems.findFirst({
@@ -247,10 +247,10 @@ export async function importInventory(rows: Record<string, unknown>[], branchId:
 
 /** Put an existing part under a device model (device-first inventory). Audited. */
 export async function linkItemToDevice(itemId: string, deviceModelId: string): Promise<{ ok: boolean; message: string }> {
-  const actor = await getActor(...STOCK_ADMIN_ROLES);
+  const actor = await getActor(...STOCK_EDIT_ROLES);
   if (!/^[0-9a-f-]{36}$/i.test(itemId) || !/^[0-9a-f-]{36}$/i.test(deviceModelId)) return { ok: false, message: "Item not found." };
   const item = await db.query.inventoryItems.findFirst({ where: eq(inventoryItems.id, itemId), columns: { id: true, branchId: true, name: true } });
-  if (!item || !canEditStock(actor, item.branchId)) return { ok: false, message: "Item not found." };
+  if (!item || !canEditDetails(actor, item.branchId)) return { ok: false, message: "Item not found." };
   const device = await db.query.deviceModels.findFirst({ where: eq(deviceModels.id, deviceModelId) });
   if (!device) return { ok: false, message: "Device not found." };
   await db.transaction(async (tx) => {

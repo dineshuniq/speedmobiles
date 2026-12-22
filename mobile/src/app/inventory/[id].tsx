@@ -28,6 +28,7 @@ function ItemView({ item }: { item: InventoryDetail }) {
   const moveTo = item.moveTo ?? [];
   const [toBranch, setToBranch] = useState<string | null>(moveTo.length === 1 ? moveTo[0].id : null);
   const canEdit = !!item.canEdit;
+  const canEditDetails = !!item.canEditDetails;
   const [n, setN] = useState(1);
   const [note, setNote] = useState("");
   const [batchNo, setBatchNo] = useState("");
@@ -211,7 +212,7 @@ function ItemView({ item }: { item: InventoryDetail }) {
         />
       </Card>
 
-      {canEdit && (
+      {canEditDetails && (
         <>
       <SectionTitle title="Price & shelf" />
       <Card style={{ gap: 12 }}>
@@ -224,10 +225,14 @@ function ItemView({ item }: { item: InventoryDetail }) {
           </View>
         </Row>
         <Input label="Shelf / bin" value={location} onChangeText={setLocation} placeholder="Drawer A3" />
-        <Text style={T.small}>Cost {inr(item.costPrice)} · edit everything else on the web admin.</Text>
+        <Text style={T.small}>Cost {inr(item.costPrice)} · every change is kept in the audit log below.</Text>
         <Button title="Save" icon="save" variant="secondary" loading={save.isPending} onPress={() => save.mutate({ sellPrice: sell, reorderLevel: reorder || "0", location })} />
       </Card>
+        </>
+      )}
 
+      {canEdit && (
+        <>
       <Card>
         <Row style={{ justifyContent: "space-between" }}>
           <View style={{ flex: 1 }}>

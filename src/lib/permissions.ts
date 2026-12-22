@@ -69,5 +69,7 @@ export const ROLE_HOME: Record<Role, string> = {
 export const DESK_ROLES: Role[] = ["front_desk", "manager", "admin"];
 /** Roles that work with stock: see it, add items, receive, import and move units between branches. */
 export const STOCK_ROLES: Role[] = ["front_desk", "manager", "admin"];
-/** Changing or removing stock (edit an item, write off, hide, delete) stays with the administrator. */
+/** Editing an item's details (every change is kept in its audit log, field by field). */
+export const STOCK_EDIT_ROLES: Role[] = ["manager", "admin"];
+/** Removing stock (write off, hide, delete) stays with the administrator. */
 export const STOCK_ADMIN_ROLES: Role[] = ["admin"];
