@@ -10,7 +10,7 @@ import { dateTime, exactTime, inr, moneyText } from "@/lib/format";
 import { success, tap } from "@/lib/haptics";
 import { C, R, S, T } from "@/lib/theme";
 
-const REASON = { stock_in: "Stock in", used: "Used on job", returned: "Returned from job", adjustment: "Adjustment" } as const;
+const REASON = { stock_in: "Stock in", used: "Used on job", returned: "Returned from job", adjustment: "Adjustment", transferred: "Moved between branches" } as const;
 
 /** One stock item: big count, receive / correct with a stepper, and the full history. */
 export default function InventoryItemScreen() {
@@ -24,7 +24,10 @@ export default function InventoryItemScreen() {
 function ItemView({ item }: { item: InventoryDetail }) {
   const qc = useQueryClient();
   const toast = useToast();
-  const [mode, setMode] = useState<"stock_in" | "write_off">("stock_in");
+  const [mode, setMode] = useState<"stock_in" | "move" | "write_off">("stock_in");
+  const moveTo = item.moveTo ?? [];
+  const [toBranch, setToBranch] = useState<string | null>(moveTo.length === 1 ? moveTo[0].id : null);
+  const canEdit = !!item.canEdit;
   const [n, setN] = useState(1);
   const [note, setNote] = useState("");
   const [batchNo, setBatchNo] = useState("");
@@ -52,7 +55,9 @@ function ItemView({ item }: { item: InventoryDetail }) {
         ? api<{ message: string }>(`inventory/${item.id}/receive`, {
             body: { quantity: n, batchNo, supplier, purchaseDate, warrantyMonths, costPrice: cost, productCodes: codeList, note },
           })
-        : api<{ message: string }>(`inventory/${item.id}/write-off`, { body: { quantity: n, note } }),
+        : mode === "move"
+          ? api<{ message: string }>(`inventory/${item.id}/move`, { body: { toBranchId: toBranch, quantity: n, productCodes: codeList, note } })
+          : api<{ message: string }>(`inventory/${item.id}/write-off`, { body: { quantity: n, note } }),
     onSuccess: (r) => {
       success();
       toast({ text: r.message, tone: "ok" });
@@ -84,14 +89,20 @@ function ItemView({ item }: { item: InventoryDetail }) {
 
   const step = (d: number) => {
     tap();
-    setN((x) => Math.max(1, mode === "write_off" ? Math.min(item.quantity, x + d) : x + d));
+    setN((x) => Math.max(1, mode === "stock_in" ? x + d : Math.min(item.quantity, x + d)));
   };
   const missing =
     mode === "stock_in"
       ? !batchNo.trim()
         ? "Enter the batch number."
         : codeList.length > 0 && codeList.length !== n && `Enter ${n} product code${n === 1 ? "" : "s"}, or leave it blank.`
-      : n > item.quantity && `Only ${item.quantity} in stock.`;
+      : mode === "move"
+        ? !toBranch
+          ? "Choose the branch to move to."
+          : codeList.length > 0 && codeList.length !== n
+            ? `Enter ${n} product code${n === 1 ? "" : "s"}, or leave it blank.`
+            : n > item.quantity && `Only ${item.quantity} in stock.`
+        : n > item.quantity && `Only ${item.quantity} in stock.`;
 
   return (
     <KeyboardAvoid hasHeader style={{ backgroundColor: C.bg }}>
@@ -119,15 +130,16 @@ function ItemView({ item }: { item: InventoryDetail }) {
       <Card style={{ gap: 14 }}>
         <Row gap={8}>
           <Chip label="Receive" icon="download" selected={mode === "stock_in"} onPress={() => { setMode("stock_in"); setN(Math.max(1, Math.abs(n))); }} />
-          <Chip label="Write off" icon="minus-circle" selected={mode === "write_off"} onPress={() => { setMode("write_off"); setN(Math.min(Math.max(1, n), Math.max(1, item.quantity))); }} />
+          {moveTo.length > 0 && <Chip label="Move" icon="truck" selected={mode === "move"} onPress={() => { setMode("move"); setN(Math.min(Math.max(1, n), Math.max(1, item.quantity))); }} />}
+          {canEdit && <Chip label="Write off" icon="minus-circle" selected={mode === "write_off"} onPress={() => { setMode("write_off"); setN(Math.min(Math.max(1, n), Math.max(1, item.quantity))); }} />}
         </Row>
         <Row style={{ justifyContent: "center", gap: 18 }}>
           <Stepper icon="minus" onPress={() => step(-1)} label="Decrease" />
-          <Text style={{ fontSize: 40, fontWeight: "800", minWidth: 90, textAlign: "center", color: mode === "write_off" ? C.bad : C.ink, fontVariant: ["tabular-nums"] }}>{mode === "write_off" ? `−${n}` : n}</Text>
+          <Text style={{ fontSize: 40, fontWeight: "800", minWidth: 90, textAlign: "center", color: mode === "stock_in" ? C.ink : C.bad, fontVariant: ["tabular-nums"] }}>{mode === "stock_in" ? n : `−${n}`}</Text>
           <Stepper icon="plus" onPress={() => step(1)} label="Increase" />
         </Row>
         <Text style={[T.small, { textAlign: "center" }]}>
-          {item.quantity} → {mode === "stock_in" ? item.quantity + n : Math.max(0, item.quantity - n)}
+          {item.quantity} → {mode === "stock_in" ? item.quantity + n : Math.max(0, item.quantity - n)}{mode === "move" && toBranch ? ` here · +${n} at ${moveTo.find((b) => b.id === toBranch)?.name}` : ""}
         </Text>
         {mode === "stock_in" && (
           <>
@@ -162,24 +174,45 @@ function ItemView({ item }: { item: InventoryDetail }) {
             />
           </>
         )}
+        {mode === "move" && (
+          <>
+            <Row wrap gap={8}>
+              {moveTo.map((b) => (
+                <Chip key={b.id} label={b.name} selected={toBranch === b.id} onPress={() => setToBranch(b.id)} />
+              ))}
+            </Row>
+            <Input
+              label={`Product codes (optional${codeList.length ? `, ${codeList.length}/${n}` : ""})`}
+              value={codes}
+              onChangeText={(v) => setCodes(v.toUpperCase())}
+              autoCapitalize="characters"
+              multiline
+              style={{ height: 80, textAlignVertical: "top", paddingTop: 12 }}
+              placeholder="Leave blank to move the oldest units."
+            />
+            <Text style={T.small}>Units keep their product code and batch.</Text>
+          </>
+        )}
         <TextInput
           value={note}
           onChangeText={setNote}
-          placeholder={mode === "stock_in" ? "Invoice / note (optional)" : "Reason, e.g. damaged on arrival (optional)"}
+          placeholder={mode === "stock_in" ? "Invoice / note (optional)" : mode === "move" ? "Note (optional)" : "Reason, e.g. damaged on arrival (optional)"}
           placeholderTextColor={C.subtle}
           style={{ height: 46, borderWidth: 1, borderColor: C.lineStrong, borderRadius: R.md, paddingHorizontal: 14, fontSize: 16, color: C.ink, backgroundColor: C.surface }}
         />
         <Button
-          title={mode === "stock_in" ? `Receive ${n} into stock` : `Write off ${n}`}
+          title={mode === "stock_in" ? `Receive ${n} into stock` : mode === "move" ? `Move ${n} to ${moveTo.find((b) => b.id === toBranch)?.name ?? "branch"}` : `Write off ${n}`}
           icon="check"
           size="lg"
-          variant={mode === "stock_in" ? "success" : "danger"}
+          variant={mode === "stock_in" ? "success" : mode === "move" ? "primary" : "danger"}
           loading={adjust.isPending}
           missing={missing}
           onPress={() => adjust.mutate()}
         />
       </Card>
 
+      {canEdit && (
+        <>
       <SectionTitle title="Price & shelf" />
       <Card style={{ gap: 12 }}>
         <Row gap={10}>
@@ -204,6 +237,9 @@ function ItemView({ item }: { item: InventoryDetail }) {
           <Switch value={item.isActive} onValueChange={(v) => active.mutate(v)} trackColor={{ true: C.ok }} />
         </Row>
       </Card>
+
+        </>
+      )}
 
       <SectionTitle title={`Units · ${item.units.filter((u) => u.status === "in_stock").length} in stock`} />
       <Card style={{ paddingVertical: 4 }}>

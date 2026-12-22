@@ -414,6 +414,7 @@ export const inventoryMovementReason = pgEnum("inventory_movement_reason", [
   "used", //       fitted on a job sheet
   "returned", //   part removed from a job sheet → back on the shelf
   "adjustment", // stock count correction, damage, loss
+  "transferred", // units moved to or from another branch
 ]);
 
 export const inventoryItems = pgTable(
@@ -519,6 +520,7 @@ export const INVENTORY_AUDIT_ACTIONS = [
   "deducted",
   "returned",
   "import",
+  "transferred",
   "device_created",
   "device_updated",
   "device_merged",

@@ -106,6 +106,13 @@
       "when": 1797521616474,
       "tag": "0014_client_admin_invite",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1797945081505,
+      "tag": "0015_stock_transfer",
+      "breakpoints": true
     }
   ]
 }

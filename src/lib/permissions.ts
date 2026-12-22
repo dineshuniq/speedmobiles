@@ -38,7 +38,7 @@ export const roles = {
     branch: ["read"],
     customer: ["create", "read", "update", "delete"],
     ticket: ["create", "read", "update", "assign", "update-status", "remark", "qa"],
-    inventory: ["read"],
+    inventory: ["read", "manage"],
   }),
   technician: ac.newRole({
     branch: ["read"],
@@ -67,5 +67,7 @@ export const ROLE_HOME: Record<Role, string> = {
 
 /** Roles that work the counter (intake, billing, QA, delivery). */
 export const DESK_ROLES: Role[] = ["front_desk", "manager", "admin"];
-/** Roles that can manage stock (add, import, adjust). */
-export const STOCK_ROLES: Role[] = ["manager", "admin"];
+/** Roles that work with stock: see it, add items, receive, import and move units between branches. */
+export const STOCK_ROLES: Role[] = ["front_desk", "manager", "admin"];
+/** Changing or removing stock (edit an item, write off, hide, delete) stays with the administrator. */
+export const STOCK_ADMIN_ROLES: Role[] = ["admin"];

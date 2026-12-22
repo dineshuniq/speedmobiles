@@ -12,8 +12,9 @@ import { randomBytes } from "node:crypto";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { branches, inventoryAuditLogs, inventoryItems, inventoryMovements, stockUnits, ticketEvents, ticketParts } from "@/db/schema";
+import { branches, inventoryAuditLogs, inventoryItemDevices, inventoryItems, inventoryMovements, stockUnits, ticketEvents, ticketParts } from "@/db/schema";
 import { INVENTORY_CATEGORIES } from "@/lib/inventory";
+import { STOCK_ADMIN_ROLES, STOCK_ROLES } from "@/lib/permissions";
 import { formatINR, isRealDate, rupeesToPaise } from "@/lib/utils";
 import type { Actor } from "../access";
 import { authorizeTicket, inScope } from "../access";
@@ -44,8 +45,14 @@ export type StockInInput = {
   note?: string | null;
 };
 
+/** Add, receive, import and move stock at a branch: front desk, managers and admins working there. */
 export function canManageStock(actor: Actor, branchId: string) {
-  return (actor.role === "admin" || actor.role === "manager") && inScope(actor, branchId);
+  return STOCK_ROLES.includes(actor.role) && inScope(actor, branchId);
+}
+
+/** Edit an item, write off, hide or delete: administrators only. */
+export function canEditStock(actor: Actor, branchId: string) {
+  return STOCK_ADMIN_ROLES.includes(actor.role) && inScope(actor, branchId);
 }
 
 async function itemForUpdate(tx: Tx, itemId: string) {
@@ -113,7 +120,7 @@ export async function writeOffCore(actor: Actor, itemId: string, qty: number, no
   if (!Number.isInteger(qty) || qty < 1) throw new StockError("Enter how many to remove.");
   return db.transaction(async (tx) => {
     const item = await itemForUpdate(tx, itemId);
-    if (!canManageStock(actor, item.branchId)) throw new StockError("You can't change stock at this branch.");
+    if (!canEditStock(actor, item.branchId)) throw new StockError("Only an administrator can write off stock.");
     const [after] = await tx
       .update(inventoryItems)
       .set({ quantity: sql`${inventoryItems.quantity} - ${qty}` })
@@ -282,6 +289,109 @@ export async function returnPartToStock(
   });
 }
 
+/* ── Move units to another branch ─────────────────────────────────────────── */
+
+export type MoveInput = { toBranchId: string; quantity: number; productCodes?: string[]; note?: string | null };
+
+/**
+ * Move units from one branch to another. Each traced unit keeps its product code, batch and
+ * supplier; it is re-filed under the same part at the other branch (matched by SKU, else by
+ * name and category), which is created there if it doesn't exist yet. One transaction.
+ */
+export async function moveStockCore(actor: Actor, itemId: string, input: MoveInput) {
+  const qty = Math.floor(input.quantity);
+  const codes = [...new Set((input.productCodes ?? []).map(normCode).filter(Boolean))];
+  const count = codes.length || qty;
+  if (!Number.isInteger(count) || count < 1 || count > 500) throw new StockError("Enter how many units to move (1 to 500).");
+  return db.transaction(async (tx) => {
+    const item = await itemForUpdate(tx, itemId);
+    if (!canManageStock(actor, item.branchId)) throw new StockError("You can't move stock from this branch.");
+    if (input.toBranchId === item.branchId) throw new StockError("Choose a different branch.");
+    const [from, to] = await Promise.all([
+      tx.query.branches.findFirst({ where: eq(branches.id, item.branchId), columns: { name: true } }),
+      tx.query.branches.findFirst({ where: and(eq(branches.id, input.toBranchId), eq(branches.isActive, true)), columns: { id: true, name: true } }),
+    ]);
+    if (!to) throw new StockError("Choose the branch to move the units to.");
+
+    const [left] = await tx
+      .update(inventoryItems)
+      .set({ quantity: sql`${inventoryItems.quantity} - ${count}` })
+      .where(and(eq(inventoryItems.id, itemId), sql`${inventoryItems.quantity} >= ${count}`))
+      .returning({ quantity: inventoryItems.quantity });
+    if (!left) throw new StockError(item.quantity === 0 ? "None of this part is in stock." : `Only ${item.quantity} in stock to move.`);
+
+    // The units that travel: the scanned codes, or the oldest first.
+    const units = codes.length
+      ? await tx
+          .select({ id: stockUnits.id, code: stockUnits.productCode })
+          .from(stockUnits)
+          .where(and(eq(stockUnits.itemId, itemId), eq(stockUnits.status, "in_stock"), inArray(stockUnits.productCode, codes)))
+          .for("update")
+      : await tx
+          .select({ id: stockUnits.id, code: stockUnits.productCode })
+          .from(stockUnits)
+          .where(and(eq(stockUnits.itemId, itemId), eq(stockUnits.status, "in_stock")))
+          .orderBy(asc(stockUnits.createdAt))
+          .limit(count)
+          .for("update", { skipLocked: true });
+    if (codes.length && units.length !== codes.length) {
+      const found = new Set(units.map((u) => u.code));
+      throw new StockError(`Not in stock for this part: ${codes.filter((c) => !found.has(c)).slice(0, 5).join(", ")}`);
+    }
+
+    // The same part at the other branch, or a copy of it.
+    let target = await tx.query.inventoryItems.findFirst({
+      where: and(
+        eq(inventoryItems.branchId, to.id),
+        item.sku ? eq(inventoryItems.sku, item.sku) : and(sql`lower(${inventoryItems.name}) = lower(${item.name})`, eq(inventoryItems.category, item.category)),
+      ),
+    });
+    if (!target) {
+      [target] = await tx
+        .insert(inventoryItems)
+        .values({
+          branchId: to.id,
+          kind: item.kind,
+          name: item.name,
+          category: item.category,
+          brand: item.brand,
+          deviceModelId: item.deviceModelId,
+          compatibleWith: item.compatibleWith,
+          grade: item.grade,
+          sku: item.sku,
+          costPrice: item.costPrice,
+          sellPrice: item.sellPrice,
+          reorderLevel: 0,
+          notes: item.notes,
+          quantity: 0,
+        })
+        .returning();
+      const fits = await tx.select({ d: inventoryItemDevices.deviceModelId }).from(inventoryItemDevices).where(eq(inventoryItemDevices.itemId, itemId));
+      if (fits.length) await tx.insert(inventoryItemDevices).values(fits.map((f) => ({ itemId: target!.id, deviceModelId: f.d }))).onConflictDoNothing();
+      await tx.insert(inventoryAuditLogs).values({ action: "item_created", itemId: target.id, branchId: to.id, summary: `Created ${item.name} for units moved from ${from?.name}`, authorId: actor.id });
+    }
+    const [arrived] = await tx
+      .update(inventoryItems)
+      .set({ quantity: sql`${inventoryItems.quantity} + ${count}`, isActive: true })
+      .where(eq(inventoryItems.id, target.id))
+      .returning({ quantity: inventoryItems.quantity });
+    if (units.length) await tx.update(stockUnits).set({ itemId: target.id }).where(inArray(stockUnits.id, units.map((u) => u.id)));
+
+    const moved = units.map((u) => u.code);
+    const note = [input.note?.trim(), moved.length ? `Codes ${moved.slice(0, 10).join(", ")}${moved.length > 10 ? "…" : ""}` : null].filter(Boolean).join(" · ") || null;
+    await tx.insert(inventoryMovements).values([
+      { itemId, change: -count, quantityAfter: left.quantity, reason: "transferred", note: [`To ${to.name}`, note].filter(Boolean).join(" · "), authorId: actor.id },
+      { itemId: target.id, change: count, quantityAfter: arrived.quantity, reason: "transferred", note: [`From ${from?.name}`, note].filter(Boolean).join(" · "), authorId: actor.id },
+    ]);
+    const details = { quantity: count, from: item.branchId, to: to.id, fromItem: itemId, toItem: target.id, productCodes: moved, note: input.note ?? null };
+    await tx.insert(inventoryAuditLogs).values([
+      { action: "transferred", itemId, branchId: item.branchId, summary: `−${count} ${item.name} moved to ${to.name}`, details, authorId: actor.id },
+      { action: "transferred", itemId: target.id, branchId: to.id, summary: `+${count} ${item.name} moved from ${from?.name}`, details, authorId: actor.id },
+    ]);
+    return { moved: count, left: left.quantity, toBranch: to.name, toItemId: target.id, codes: moved };
+  });
+}
+
 /* ── Bulk import (.xlsx / .csv rows parsed in the browser or app) ─────────── */
 
 export { IMPORT_COLUMNS } from "@/lib/inventory";
@@ -340,7 +450,7 @@ function parseDate(s: string): Date | null {
  * Items are matched by SKU (or name) within the branch; devices are added to the catalogue.
  */
 export async function importInventoryCore(actor: Actor, rawRows: Record<string, unknown>[], defaultBranchId: string | null): Promise<ImportResult> {
-  if (actor.role !== "admin" && actor.role !== "manager") return { ok: false, message: "Only managers and admins can import stock.", created: 0, updated: 0, units: 0, errors: [] };
+  if (!STOCK_ROLES.includes(actor.role)) return { ok: false, message: "You can’t import stock.", created: 0, updated: 0, units: 0, errors: [] };
   if (!rawRows.length) return { ok: false, message: "The file has no rows.", created: 0, updated: 0, units: 0, errors: [] };
   if (rawRows.length > 2000) return { ok: false, message: "Import at most 2,000 rows at a time.", created: 0, updated: 0, units: 0, errors: [] };
 
@@ -397,7 +507,8 @@ export async function importInventoryCore(actor: Actor, rawRows: Record<string, 
         });
         let itemId: string;
         if (existing) {
-          await tx
+          // Prices, alert level and shelf of an existing item are only changed by an administrator.
+          if (STOCK_ADMIN_ROLES.includes(actor.role)) await tx
             .update(inventoryItems)
             .set({
               ...(r.cost != null && { costPrice: r.cost }),

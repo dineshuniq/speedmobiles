@@ -30,7 +30,7 @@ async function navFor(actor: Actor): Promise<{ modules: NavModule[]; settings: N
   }
 
   const supervisor = actor.role === "manager" || actor.role === "admin";
-  const [qa, low] = await Promise.all([getQaQueue(actor.branchIds), supervisor ? lowStockCount(actor.branchIds) : 0]);
+  const [qa, low] = await Promise.all([getQaQueue(actor.branchIds), lowStockCount(actor.branchIds)]);
   const qaCount = qa.length;
   const modules: NavModule[] = [
     { href: "/desk", label: "Dashboard", exact: true },
@@ -45,19 +45,19 @@ async function navFor(actor: Actor): Promise<{ modules: NavModule[]; settings: N
     },
     { href: "/desk/customers", label: "Customers" },
   ];
+  modules.push({
+    label: "Stock",
+    items: [
+      { href: "/manage/inventory", label: "Inventory", hint: "Parts by device model", badge: low || undefined },
+      { href: "/manage/inventory/new", label: "Add stock", hint: "New item or batch" },
+      { href: "/manage/inventory/trace", label: "Trace a code", hint: "Where a unit came from and went" },
+      { href: "/manage/inventory/import", label: "Import Excel", hint: "Bulk add from a spreadsheet" },
+      { href: "/manage/inventory/audit", label: "Stock audit log" },
+    ],
+  });
   if (!supervisor) return { modules, settings: null };
 
   modules.push(
-    {
-      label: "Stock",
-      items: [
-        { href: "/manage/inventory", label: "Inventory", hint: "Parts by device model", badge: low || undefined },
-        { href: "/manage/inventory/new", label: "Add stock", hint: "New item or batch" },
-        { href: "/manage/inventory/trace", label: "Trace a code", hint: "Where a unit came from and went" },
-        { href: "/manage/inventory/import", label: "Import Excel", hint: "Bulk add from a spreadsheet" },
-        { href: "/manage/inventory/audit", label: "Stock audit log" },
-      ],
-    },
     {
       label: "Reports",
       items: [

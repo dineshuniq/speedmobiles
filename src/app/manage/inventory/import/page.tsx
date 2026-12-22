@@ -1,3 +1,4 @@
+import { STOCK_ROLES } from "@/lib/permissions";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ImportForm } from "@/components/manage/import-form";
@@ -8,7 +9,7 @@ import { listActiveBranches } from "@/server/queries/branches";
 export const metadata: Metadata = { title: "Import inventory" };
 
 export default async function ImportPage() {
-  const actor = await getActor("manager", "admin");
+  const actor = await getActor(...STOCK_ROLES);
   const branches = (await listActiveBranches()).filter((b) => inScope(actor, b.id)).map((b) => ({ id: b.id, name: b.name }));
   return (
     <>

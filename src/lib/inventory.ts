@@ -22,6 +22,7 @@ export const MOVEMENT_LABEL = {
   used: "Used on job",
   returned: "Returned from job",
   adjustment: "Adjustment",
+  transferred: "Moved between branches",
 } as const;
 
 /**

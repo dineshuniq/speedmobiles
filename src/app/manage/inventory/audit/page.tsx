@@ -1,3 +1,4 @@
+import { STOCK_ROLES } from "@/lib/permissions";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Card, EmptyState, PageHeader } from "@/components/ui/card";
@@ -8,7 +9,7 @@ import { listInventoryAudit } from "@/server/queries/inventory";
 export const metadata: Metadata = { title: "Inventory audit log" };
 
 export default async function InventoryAuditPage() {
-  const actor = await getActor("manager", "admin");
+  const actor = await getActor(...STOCK_ROLES);
   const rows = await listInventoryAudit(actor.branchIds, 400);
   return (
     <>

@@ -1,0 +1,1 @@
+ALTER TYPE "public"."inventory_movement_reason" ADD VALUE 'transferred';

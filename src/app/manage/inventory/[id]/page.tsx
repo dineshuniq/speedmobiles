@@ -1,14 +1,15 @@
+import { STOCK_ROLES } from "@/lib/permissions";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { InventoryItemForm, ReceiveStockForm, WriteOffForm } from "@/components/manage/inventory-forms";
+import { InventoryItemForm, MoveStockForm, ReceiveStockForm, WriteOffForm } from "@/components/manage/inventory-forms";
 import { ActionForm, SubmitButton } from "@/components/ui/action-form";
 import { Card, CardHeader, EmptyState, PageHeader } from "@/components/ui/card";
 import { Pill } from "@/components/ui/status";
 import { deviceLabel } from "@/lib/devices";
 import { MOVEMENT_LABEL } from "@/lib/inventory";
 import { cn, fmtDate, fmtDateTime, formatINR, paiseToRupeesInput } from "@/lib/utils";
-import { deleteInventoryItem, receiveStock, saveInventoryItem, setInventoryActive, writeOffStock } from "@/server/actions/inventory";
+import { deleteInventoryItem, moveStock, receiveStock, saveInventoryItem, setInventoryActive, writeOffStock } from "@/server/actions/inventory";
 import { getActor, inScope } from "@/server/access";
 import { listActiveBranches } from "@/server/queries/branches";
 import { getInventoryItem } from "@/server/queries/inventory";
@@ -18,7 +19,7 @@ export const metadata: Metadata = { title: "Inventory item" };
 const UNIT_STATUS = { in_stock: { tone: "ok", label: "In stock" }, used: { tone: "info", label: "Used" }, written_off: { tone: "muted", label: "Written off" } } as const;
 
 export default async function InventoryItemPage({ params }: PageProps<"/manage/inventory/[id]">) {
-  const actor = await getActor("manager", "admin");
+  const actor = await getActor(...STOCK_ROLES);
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const [item, all] = await Promise.all([getInventoryItem(id), listActiveBranches()]);
@@ -27,6 +28,8 @@ export default async function InventoryItemPage({ params }: PageProps<"/manage/i
   const isLow = item.quantity <= item.reorderLevel;
   const margin = item.sellPrice != null && item.costPrice != null ? item.sellPrice - item.costPrice : null;
   const inStock = item.units.filter((u) => u.status === "in_stock");
+  const isAdmin = actor.role === "admin";
+  const moveTo = all.filter((b) => b.id !== item.branchId).map((b) => ({ id: b.id, name: b.name }));
 
   // Main device first, then the rest A→Z.
   const fits = item.fits
@@ -86,7 +89,7 @@ export default async function InventoryItemPage({ params }: PageProps<"/manage/i
             )}
           </Card>
 
-          <Card className="p-6 sm:p-7">
+          {isAdmin && <Card className="p-6 sm:p-7">
             <InventoryItemForm
               action={saveInventoryItem.bind(null, item.id)}
               branches={branches}
@@ -97,7 +100,7 @@ export default async function InventoryItemPage({ params }: PageProps<"/manage/i
                 sellPrice: paiseToRupeesInput(item.sellPrice),
               }}
             />
-          </Card>
+          </Card>}
 
           <Card className="overflow-hidden">
             <CardHeader title="Stock history" description="Every quantity change, who made it and why." />
@@ -171,6 +174,16 @@ export default async function InventoryItemPage({ params }: PageProps<"/manage/i
             </div>
           </Card>
 
+          {moveTo.length > 0 && (
+            <Card>
+              <CardHeader title="Move to another branch" description="Units keep their product code and batch. The other branch gets this part if it doesn’t stock it yet." />
+              <div className="px-6 pb-6">
+                <MoveStockForm action={moveStock.bind(null, item.id)} branches={moveTo} max={item.quantity} />
+              </div>
+            </Card>
+          )}
+
+          {isAdmin && <>
           <Card>
             <CardHeader title="Write off" description="Damaged or missing units. Logged with your name and reason." />
             <div className="px-6 pb-6">
@@ -192,6 +205,8 @@ export default async function InventoryItemPage({ params }: PageProps<"/manage/i
               </ActionForm>
             </div>
           </Card>
+          </>}
+          {!isAdmin && <p className="px-1 text-[12px] text-muted">Changing details, writing off, hiding or deleting this item is done by an administrator.</p>}
         </div>
       </div>
     </>

@@ -235,9 +235,13 @@ export type InventoryDetail = Omit<InventoryRow, "branchName" | "deviceLabel" | 
   notes: string | null;
   branch: { id: string; name: string };
   deviceModel: { id: string; brand: string; deviceType: string; model: string } | null;
-  movements: { id: string; change: number; quantityAfter: number; reason: "stock_in" | "used" | "returned" | "adjustment"; note: string | null; createdAt: string; author: string | null; ticketId: string | null; jobSheetNo: string | null }[];
+  movements: { id: string; change: number; quantityAfter: number; reason: "stock_in" | "used" | "returned" | "adjustment" | "transferred"; note: string | null; createdAt: string; author: string | null; ticketId: string | null; jobSheetNo: string | null }[];
   units: StockUnit[];
   audit: { id: string; action: string; summary: string; createdAt: string; author: string | null }[];
+  /** Other active branches units can be moved to. */
+  moveTo?: { id: string; name: string }[];
+  /** Administrators edit, write off and hide items. */
+  canEdit?: boolean;
   untracked: number;
 };
 

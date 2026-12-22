@@ -8,11 +8,11 @@ import { NO_INFO } from "@/lib/job-sheet";
 import { db } from "@/db";
 import { deviceModels, inventoryAuditLogs, inventoryItemDevices, inventoryItems, inventoryMovements, stockUnits, ticketParts } from "@/db/schema";
 import { deviceLabel } from "@/lib/devices";
-import { STOCK_ROLES } from "@/lib/permissions";
+import { STOCK_ADMIN_ROLES, STOCK_ROLES } from "@/lib/permissions";
 import { amountError, formatINR, isRealDate, rupeesToPaise } from "@/lib/utils";
 import { getActor } from "../access";
 import { DeviceError, findOrCreateDeviceModel, setItemDevices } from "../services/devices";
-import { canManageStock, fitStockOnTicket, importInventoryCore, stockInCore, stockInTx, StockError, writeOffCore, type ImportResult } from "../services/inventory";
+import { canEditStock, canManageStock, fitStockOnTicket, importInventoryCore, moveStockCore, stockInCore, stockInTx, StockError, writeOffCore, type ImportResult } from "../services/inventory";
 import type { ActionState } from "./tickets";
 
 const opt = z
@@ -59,7 +59,7 @@ const refresh = () => revalidatePath("/", "layout");
 
 /** Create (id = null) or edit an item. Quantity is never edited here — use stock in / write off. */
 export async function saveInventoryItemCore(id: string | null, form: FormData): Promise<ActionState & { id?: string }> {
-  const actor = await getActor(...STOCK_ROLES);
+  const actor = await getActor(...(id ? STOCK_ADMIN_ROLES : STOCK_ROLES));
   const p = itemSchema.safeParse({
     ...Object.fromEntries(Object.keys(itemSchema.shape).map((k) => [k, s(form, k)])),
     initialQuantity: s(form, "initialQuantity") || "0",
@@ -80,7 +80,7 @@ export async function saveInventoryItemCore(id: string | null, form: FormData): 
 
   if (id) {
     const cur = await db.query.inventoryItems.findFirst({ where: eq(inventoryItems.id, id) });
-    if (!cur || !canManageStock(actor, cur.branchId)) return { ok: false, message: "Item not found." };
+    if (!cur || !canEditStock(actor, cur.branchId)) return { ok: false, message: "Item not found." };
   }
   if (d.sku) {
     const clash = await db.query.inventoryItems.findFirst({
@@ -167,7 +167,7 @@ export async function receiveStock(itemId: string, _prev: ActionState, form: For
 
 /** Correct the count downwards (damage, loss); oldest traced units are written off. */
 export async function writeOffStock(itemId: string, _prev: ActionState, form: FormData): Promise<ActionState> {
-  const actor = await getActor(...STOCK_ROLES);
+  const actor = await getActor(...STOCK_ADMIN_ROLES);
   const qty = Math.abs(Number(s(form, "quantity")));
   const note = s(form, "note").trim() || NO_INFO;
   try {
@@ -181,9 +181,9 @@ export async function writeOffStock(itemId: string, _prev: ActionState, form: Fo
 }
 
 export async function setInventoryActive(itemId: string, active: boolean): Promise<ActionState> {
-  const actor = await getActor(...STOCK_ROLES);
+  const actor = await getActor(...STOCK_ADMIN_ROLES);
   const item = await db.query.inventoryItems.findFirst({ where: eq(inventoryItems.id, itemId), columns: { branchId: true, name: true } });
-  if (!item || !canManageStock(actor, item.branchId)) return { ok: false, message: "Item not found." };
+  if (!item || !canEditStock(actor, item.branchId)) return { ok: false, message: "Item not found." };
   await db.transaction(async (tx) => {
     await tx.update(inventoryItems).set({ isActive: active }).where(eq(inventoryItems.id, itemId));
     await tx.insert(inventoryAuditLogs).values({ action: active ? "item_activated" : "item_deactivated", itemId, branchId: item.branchId, summary: `${active ? "Reactivated" : "Deactivated"} ${item.name}`, authorId: actor.id });
@@ -194,9 +194,9 @@ export async function setInventoryActive(itemId: string, active: boolean): Promi
 
 /** Hard delete only if the item never had stock or was never fitted; otherwise deactivate to keep the audit trail. */
 export async function deleteInventoryItem(itemId: string): Promise<ActionState> {
-  const actor = await getActor(...STOCK_ROLES);
+  const actor = await getActor(...STOCK_ADMIN_ROLES);
   const item = await db.query.inventoryItems.findFirst({ where: eq(inventoryItems.id, itemId), columns: { branchId: true } });
-  if (!item || !canManageStock(actor, item.branchId)) return { ok: false, message: "Item not found." };
+  if (!item || !canEditStock(actor, item.branchId)) return { ok: false, message: "Item not found." };
   const [[{ n }], [{ m }], [{ u }]] = await Promise.all([
     db.select({ n: count() }).from(ticketParts).where(eq(ticketParts.inventoryItemId, itemId)),
     db.select({ m: count() }).from(inventoryMovements).where(eq(inventoryMovements.itemId, itemId)),
@@ -206,6 +206,20 @@ export async function deleteInventoryItem(itemId: string): Promise<ActionState> 
   await db.delete(inventoryItems).where(eq(inventoryItems.id, itemId));
   refresh();
   redirect("/manage/inventory");
+}
+
+/** Move units to another branch: a count (oldest first) or scanned product codes, one per line. */
+export async function moveStock(itemId: string, _prev: ActionState, form: FormData): Promise<ActionState> {
+  const actor = await getActor(...STOCK_ROLES);
+  const codes = s(form, "productCodes").split(/[\n,;]+/).map((c) => c.trim()).filter(Boolean);
+  try {
+    const r = await moveStockCore(actor, itemId, { toBranchId: s(form, "toBranchId"), quantity: Number(s(form, "quantity") || 0), productCodes: codes, note: s(form, "note") || null });
+    refresh();
+    return { ok: true, message: `Moved ${r.moved} to ${r.toBranch} · ${r.left} left here.` };
+  } catch (e) {
+    if (e instanceof StockError) return { ok: false, message: e.message };
+    throw e;
+  }
 }
 
 /** Technician / front desk: fit a stocked part on a job sheet (optionally a scanned product code). */
@@ -233,10 +247,10 @@ export async function importInventory(rows: Record<string, unknown>[], branchId:
 
 /** Put an existing part under a device model (device-first inventory). Audited. */
 export async function linkItemToDevice(itemId: string, deviceModelId: string): Promise<{ ok: boolean; message: string }> {
-  const actor = await getActor(...STOCK_ROLES);
+  const actor = await getActor(...STOCK_ADMIN_ROLES);
   if (!/^[0-9a-f-]{36}$/i.test(itemId) || !/^[0-9a-f-]{36}$/i.test(deviceModelId)) return { ok: false, message: "Item not found." };
   const item = await db.query.inventoryItems.findFirst({ where: eq(inventoryItems.id, itemId), columns: { id: true, branchId: true, name: true } });
-  if (!item || !canManageStock(actor, item.branchId)) return { ok: false, message: "Item not found." };
+  if (!item || !canEditStock(actor, item.branchId)) return { ok: false, message: "Item not found." };
   const device = await db.query.deviceModels.findFirst({ where: eq(deviceModels.id, deviceModelId) });
   if (!device) return { ok: false, message: "Device not found." };
   await db.transaction(async (tx) => {

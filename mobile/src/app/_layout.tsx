@@ -91,12 +91,14 @@ function Gate() {
           <Stack.Screen name="staff/new" options={{ ...sheet, title: "New staff account", presentation: "modal" }} />
           <Stack.Screen name="branch/[id]" options={{ ...sheet, title: "" }} />
         </Stack.Protected>
-        <Stack.Protected guard={role === "manager" || role === "admin"}>
+        <Stack.Protected guard={role === "front_desk" || role === "manager" || role === "admin"}>
           <Stack.Screen name="inventory/[id]" options={{ ...sheet, title: "Stock item" }} />
           <Stack.Screen name="inventory/new" options={{ ...sheet, title: "Add stock item", presentation: "modal" }} />
           <Stack.Screen name="inventory/import" options={{ ...sheet, title: "Import stock" }} />
           <Stack.Screen name="inventory/trace" options={{ ...sheet, title: "Trace product code" }} />
           <Stack.Screen name="inventory/audit" options={{ ...sheet, title: "Stock audit log" }} />
+        </Stack.Protected>
+        <Stack.Protected guard={role === "manager" || role === "admin"}>
           <Stack.Screen name="analytics" options={{ ...sheet, title: "Analytics" }} />
           <Stack.Screen name="action-log" options={{ ...sheet, title: "Action log" }} />
           <Stack.Screen name="person/[id]" options={{ ...sheet, title: "" }} />

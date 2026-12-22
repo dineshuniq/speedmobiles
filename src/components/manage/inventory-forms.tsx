@@ -188,3 +188,30 @@ export function WriteOffForm({ action }: { action: (p: ActionState, f: FormData)
     </ActionForm>
   );
 }
+
+/** Move units to another branch: a count (oldest first) or scanned product codes. */
+export function MoveStockForm({ action, branches, max }: { action: (p: ActionState, f: FormData) => Promise<ActionState>; branches: { id: string; name: string }[]; max: number }) {
+  const e = useFieldErrors();
+  const [codes, setCodes] = useState("");
+  const n = codes.split(/[\n,;]+/).map((c) => c.trim()).filter(Boolean).length;
+  return (
+    <ActionForm action={action} resetOnSuccess className="flex flex-col gap-3">
+      <Field label="Move to" error={e.toBranchId}>
+        <Select name="toBranchId" defaultValue={branches.length === 1 ? branches[0].id : ""}>
+          {branches.length > 1 && <option value="">Choose a branch</option>}
+          {branches.map((b) => (
+            <option key={b.id} value={b.id}>{b.name}</option>
+          ))}
+        </Select>
+      </Field>
+      <Field label="Units" hint={n ? `The ${n} scanned code${n === 1 ? "" : "s"} below will move.` : `${max} in stock here. Oldest units go first.`} error={e.quantity}>
+        <Input name="quantity" type="number" min={1} max={Math.max(1, max)} defaultValue={1} className="font-mono" />
+      </Field>
+      <Field label="Product codes (optional)" hint="Scan or type one per line to move those exact units.">
+        <Textarea name="productCodes" value={codes} onChange={(ev) => setCodes(ev.target.value)} placeholder="SM2612-7K3QX9" className="min-h-[60px] font-mono uppercase" />
+      </Field>
+      <Input name="note" placeholder="Note (optional)" />
+      <SubmitButton variant="secondary" pendingText="Moving…">Move units</SubmitButton>
+    </ActionForm>
+  );
+}

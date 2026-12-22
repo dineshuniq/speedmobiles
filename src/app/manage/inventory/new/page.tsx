@@ -1,3 +1,4 @@
+import { STOCK_ROLES } from "@/lib/permissions";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { eq } from "drizzle-orm";
@@ -13,7 +14,7 @@ import { listActiveBranches } from "@/server/queries/branches";
 export const metadata: Metadata = { title: "Add inventory item" };
 
 export default async function NewInventoryItem({ searchParams }: PageProps<"/manage/inventory/new">) {
-  const actor = await getActor("manager", "admin");
+  const actor = await getActor(...STOCK_ROLES);
   const sp = await searchParams;
   const deviceId = typeof sp.device === "string" && /^[0-9a-f-]{36}$/i.test(sp.device) ? sp.device : null;
   const [all, device] = await Promise.all([

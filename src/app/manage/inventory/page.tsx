@@ -1,3 +1,4 @@
+import { STOCK_ROLES } from "@/lib/permissions";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { eq } from "drizzle-orm";
@@ -27,7 +28,7 @@ const str = (v: string | string[] | undefined) => (typeof v === "string" && v ? 
  * shows its compatible components by category.
  */
 export default async function InventoryPage({ searchParams }: PageProps<"/manage/inventory">) {
-  const actor = await getActor("manager", "admin");
+  const actor = await getActor(...STOCK_ROLES);
   const sp = await searchParams;
   const q = str(sp.q) ?? "";
   const branches = (await listActiveBranches()).filter((b) => inScope(actor, b.id));
@@ -122,7 +123,7 @@ export default async function InventoryPage({ searchParams }: PageProps<"/manage
                 {c.category}
                 <span className="font-normal text-muted">{c.items.length} item{c.items.length === 1 ? "" : "s"}</span>
               </p>
-              <ItemRows items={c.items} linkable={unlinked} />
+              <ItemRows items={c.items} linkable={unlinked && actor.role === "admin"} />
             </Card>
           ))}
         </div>

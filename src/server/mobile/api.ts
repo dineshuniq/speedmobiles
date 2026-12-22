@@ -43,7 +43,7 @@ import {
 } from "../queries/tickets";
 import { searchWarranty } from "../queries/warranty";
 import { findOrCreateDeviceModel, searchDeviceModels } from "../services/devices";
-import { fitStockOnTicket, importInventoryCore, StockError, stockInCore, writeOffCore } from "../services/inventory";
+import { fitStockOnTicket, importInventoryCore, moveStockCore, StockError, stockInCore, writeOffCore } from "../services/inventory";
 import { deleteLabelTemplateCore, saveLabelTemplateCore } from "../services/labels";
 import { listNotifications, markNotificationsRead, unreadCount } from "../services/notifications";
 import { claimTicketCore, createTicketCore } from "../services/tickets";
@@ -67,7 +67,8 @@ const on = (method: string, path: string, roles: readonly Role[] | undefined, ha
   routes.push({ method, pattern: path.split("/").filter(Boolean), roles, handler });
 
 const DESK = DESK_ROLES; //        front desk, manager, admin
-const STOCK = STOCK_ROLES; //      manager, admin
+const STOCK = STOCK_ROLES; //      front desk, manager, admin: see, add, receive, import, move
+const STOCK_ADMIN: Role[] = ["admin"]; // edit, write off, hide, delete
 const SUPERVISORS: Role[] = ["manager", "admin"];
 const ADMIN: Role[] = ["admin"];
 const UUID = /^[0-9a-f-]{36}$/i;
@@ -464,14 +465,31 @@ on("POST", "inventory/import", STOCK, async ({ actor, body }) => {
 on("GET", "inventory/:id", STOCK, async ({ actor, params }) => {
   const item = UUID.test(params[0]) ? await getInventoryItem(params[0]) : null;
   if (!item || !inScope(actor, item.branchId)) throw new HttpError(404, "Item not found.");
-  return json(item);
+  const moveTo = (await listActiveBranches()).filter((b) => b.id !== item.branchId).map((b) => ({ id: b.id, name: b.name }));
+  return json({ ...item, moveTo, canEdit: actor.role === "admin" });
+});
+/** Move units: { toBranchId, quantity, productCodes?: string[], note? } */
+on("POST", "inventory/:id/move", STOCK, async ({ actor, params, body }) => {
+  const b = await body();
+  if (!UUID.test(params[0])) throw new HttpError(404, "Item not found.");
+  try {
+    const r = await moveStockCore(actor, params[0], {
+      toBranchId: str(b.toBranchId),
+      quantity: Number(b.quantity ?? 0),
+      productCodes: Array.isArray(b.productCodes) ? b.productCodes.map(String) : str(b.productCodes).split(/[\n,;]+/).map((c) => c.trim()).filter(Boolean),
+      note: strOrNull(b.note),
+    });
+    return json({ ok: true, message: `Moved ${r.moved} to ${r.toBranch} · ${r.left} left here.`, ...r });
+  } catch (e) {
+    return stockError(e, 400);
+  }
 });
 on("POST", "inventory", STOCK, async ({ body }) => {
   const r = await inventoryActions.saveInventoryItemCore(null, toForm(await body()));
   return fromState(r, r?.id ? { id: r.id } : undefined);
 });
 /** Partial edit: unspecified fields keep their current values (prices in rupees). */
-on("PATCH", "inventory/:id", STOCK, async ({ actor, params, body }) => {
+on("PATCH", "inventory/:id", STOCK_ADMIN, async ({ actor, params, body }) => {
   const cur = UUID.test(params[0]) ? await getInventoryItem(params[0]) : null;
   if (!cur || !inScope(actor, cur.branchId)) throw new HttpError(404, "Item not found.");
   const p2r = (p: number | null) => (p == null ? "" : String(p / 100));
@@ -507,7 +525,7 @@ on("POST", "inventory/:id/receive", STOCK, async ({ actor, params, body }) => {
     return stockError(e, 400);
   }
 });
-on("POST", "inventory/:id/write-off", STOCK, async ({ actor, params, body }) => {
+on("POST", "inventory/:id/write-off", STOCK_ADMIN, async ({ actor, params, body }) => {
   const b = await body();
   const note = str(b.note).trim() || NO_INFO;
   try {
@@ -517,7 +535,7 @@ on("POST", "inventory/:id/write-off", STOCK, async ({ actor, params, body }) => 
     return stockError(e, 400);
   }
 });
-on("POST", "inventory/:id/active", STOCK, async ({ params, body }) => {
+on("POST", "inventory/:id/active", STOCK_ADMIN, async ({ params, body }) => {
   const { active } = (await body()) as { active?: boolean };
   return fromState(await inventoryActions.setInventoryActive(params[0], active !== false));
 });
@@ -525,12 +543,12 @@ on("POST", "inventory/:id/active", STOCK, async ({ params, body }) => {
 /* ── labels ───────────────────────────────────────────────────────────── */
 
 on("GET", "labels", DESK, async ({ actor }) => json(await listLabelTemplates(scopeOf(actor))));
-on("POST", "labels", STOCK, async ({ actor, body }) => {
+on("POST", "labels", SUPERVISORS, async ({ actor, body }) => {
   const r = await saveLabelTemplateCore(actor, null, toForm(await body()));
   return fromState(r, r?.id ? { id: r.id } : undefined);
 });
-on("PUT", "labels/:id", STOCK, async ({ actor, params, body }) => fromState(await saveLabelTemplateCore(actor, params[0], toForm(await body()))));
-on("DELETE", "labels/:id", STOCK, async ({ actor, params }) => fromState(await deleteLabelTemplateCore(actor, params[0])));
+on("PUT", "labels/:id", SUPERVISORS, async ({ actor, params, body }) => fromState(await saveLabelTemplateCore(actor, params[0], toForm(await body()))));
+on("DELETE", "labels/:id", SUPERVISORS, async ({ actor, params }) => fromState(await deleteLabelTemplateCore(actor, params[0])));
 
 /* ── people ───────────────────────────────────────────────────────────── */
 

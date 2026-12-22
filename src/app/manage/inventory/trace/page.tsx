@@ -1,3 +1,4 @@
+import { STOCK_ROLES } from "@/lib/permissions";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { SearchBox } from "@/components/desk/search-box";
@@ -12,7 +13,7 @@ export const metadata: Metadata = { title: "Trace product code" };
 const STATUS = { in_stock: { tone: "ok", label: "In stock" }, used: { tone: "info", label: "Fitted on a job" }, written_off: { tone: "muted", label: "Written off" } } as const;
 
 export default async function TracePage({ searchParams }: PageProps<"/manage/inventory/trace">) {
-  const actor = await getActor("manager", "admin");
+  const actor = await getActor(...STOCK_ROLES);
   const sp = await searchParams;
   const code = typeof sp.code === "string" ? sp.code.trim() : "";
   const rows = code.length >= 3 ? await traceProductCode(code, actor.branchIds) : [];
