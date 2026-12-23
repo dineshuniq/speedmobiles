@@ -2,7 +2,7 @@
   "expo": {
     "name": "Speed Staff",
     "slug": "speedmobiles-staff",
-    "version": "1.2.1",
+    "version": "1.2.3",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "speedmobiles",
@@ -11,7 +11,7 @@
       "icon": "./assets/images/icon.png",
       "bundleIdentifier": "in.speedmobileservice.staff",
       "supportsTablet": true,
-      "buildNumber": "3",
+      "buildNumber": "2",
       "infoPlist": {
         "CFBundleDisplayName": "Speed Staff",
         "ITSAppUsesNonExemptEncryption": false
@@ -25,7 +25,7 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "in.speedmobileservice.staff",
-      "versionCode": 7,
+      "versionCode": 9,
       "permissions": [
         "android.permission.CAMERA",
         "android.permission.USE_BIOMETRIC",
@@ -33,7 +33,9 @@
       ],
       "blockedPermissions": [
         "android.permission.RECORD_AUDIO",
-        "android.permission.SYSTEM_ALERT_WINDOW"
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
       ]
     },
     "web": {
