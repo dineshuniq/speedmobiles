@@ -38,7 +38,7 @@ export default function SignIn() {
       <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
         <ScrollView contentContainerStyle={{ flexGrow: 1, padding: S.xl, maxWidth: 480, width: "100%", alignSelf: "center" }} keyboardShouldPersistTaps="handled">
           <View style={{ flex: 1, justifyContent: "center", paddingVertical: 32 }}>
-            <Image source={require("../../assets/images/speed-logo.png")} style={{ width: 150, height: 67 }} contentFit="contain" accessibilityLabel="Speed Mobiles" />
+            <Image source={require("../../assets/images/speed-logo.png")} style={{ width: 120, height: 120, borderRadius: 16 }} contentFit="contain" accessibilityLabel="Mr.iFix" />
             <Text style={[T.hero, { marginTop: 36 }]}>Staff sign in</Text>
             <Text style={[T.body, { color: C.muted, marginTop: 6 }]}>Technicians, front desk, managers and admin. Your app adapts to your role.</Text>
 

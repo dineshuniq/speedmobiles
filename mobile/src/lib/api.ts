@@ -2,7 +2,7 @@ import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
 import type { CheckResult, Stage } from "./domain";
 
-export const API_URL = (process.env.EXPO_PUBLIC_API_URL ?? "https://speedmobiles.vercel.app").replace(/\/+$/, "");
+export const API_URL = (process.env.EXPO_PUBLIC_API_URL ?? "http://50.117.0.164:8300").replace(/\/+$/, "");
 
 /* ── token storage: Keychain / Keystore on device, localStorage only for the web preview ── */
 const KEY = "speedmobiles.session";
