@@ -83,7 +83,9 @@ Raise `versionCode` and `versionName` in `android/app/build.gradle`, and keep `m
 
 ### Signing
 
-Release builds are signed with the shared debug key, which is fine for installing on staff phones. Before publishing on the Play Store, make a private key, keep it out of git, and set it in `android/app/build.gradle`. Phones with the debug-signed app must uninstall it once before they can take the new one.
+Release builds use the private key described in `android/keystore.properties` (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`). That file and the `.jks` key stay out of git. Without it, the build falls back to the shared debug key, which the Play Store rejects. Updates to the published app need the same upload key as before. Phones with a debug-signed app must uninstall it once before they can take the store version.
+
+For the Play Store, build a bundle: `./gradlew bundleRelease --no-daemon`.
 
 ## Build the iPhone app
 

@@ -1,4 +1,4 @@
-# Google Play Console Form Details — Speed Staff
+# Google Play Console Form Details — Mr.iFix
 
 Generated from the source code and configuration of `mobile/` (`in.speedmobileservice.staff`).
 Verified values are cited from source files; recommended copy is marked **Suggested**; missing or external business details are marked **NEEDS MANUAL CONFIRMATION**.
@@ -9,7 +9,7 @@ Verified values are cited from source files; recommended copy is marked **Sugges
 
 | Field | Value | Source / Status |
 | --- | --- | --- |
-| **App name** | `Speed Staff` | **Verified** (`mobile/app.json` → `expo.name`) |
+| **App name** | `Mr.iFix` | **Verified** (`mobile/app.json` → `expo.name`) |
 | **Default language** | `English (United States)` or `English (India)` | **NEEDS MANUAL CONFIRMATION** (app UI copy is in English; `en-IN` date/INR formatting used in `mobile/src/lib/format.ts`) |
 | **App category** | `Business` | **Suggested** (internal service-center operations app) |
 | **App type** | `App` | **Verified** (not a game) |
@@ -19,7 +19,7 @@ Verified values are cited from source files; recommended copy is marked **Sugges
 *(70 characters)*
 
 ### Full description (within 4,000 characters) — Suggested
-> Speed Staff is the official internal operations app for Speed Mobiles (`speedmobileservice.in`) service center teams. Built for Technicians/Specialists, Front Desk staff, Managers, and Administrators, the app adapts to your signed-in role and branch permissions.
+> Mr.iFix is the official internal operations app for Speed Mobiles (`speedmobileservice.in`) service center teams. Built for Technicians/Specialists, Front Desk staff, Managers, and Administrators, the app adapts to your signed-in role and branch permissions.
 >
 > **For Technicians / Specialists**
 > - View your assigned bench sorted by urgency (overdue, due today, soonest)
@@ -114,16 +114,16 @@ Verified values are cited from source files; recommended copy is marked **Sugges
 | Field | Value | Source |
 | --- | --- | --- |
 | **Package name** | `in.speedmobileservice.staff` | **Verified** (`mobile/app.json` & `mobile/android/app/build.gradle`) |
-| **Version name** | `1.1.0` | **Verified** (`mobile/app.json` & `mobile/android/app/build.gradle`) |
-| **Version code** | `3` | **Verified** (`mobile/app.json` & `mobile/android/app/build.gradle`) |
+| **Version name** | `1.3.0` | **Verified** (`mobile/app.json` & `mobile/android/app/build.gradle`) |
+| **Version code** | `10` | **Verified** (`mobile/app.json` & `mobile/android/app/build.gradle`) |
 | **Minimum SDK** | `24` (Android 7.0) | **Verified** (Gradle build output for `mobile/android`) |
 | **Target SDK** | `36` (Android 16) | **Verified** (Gradle build output for `mobile/android`) |
 
-### Release notes (Suggested for v1.1.0)
-> - Improved keyboard handling across all forms and bottom sheets
-> - Direct next-step and Send to QA actions on job sheets
-> - Added Profile screen and Admin logout controls
-> - Stability and UI improvements
+### Release notes (Suggested for v1.3.0)
+> - New name and logo
+> - Front desk can see stock, add it and move units between branches
+> - Managers can edit an item's price and shelf, with every change kept in the history
+> - Buttons are always active, and anything left blank is saved as "No information"
 
 ### Android App Bundle (`.aab`) Generation Command
 Local Gradle build:
@@ -152,9 +152,9 @@ ANDROID_HOME=/Users/mac/Library/Android/sdk EXPO_PUBLIC_API_URL=https://speedmob
 
 ## 7. Final Play Console Checklist
 
-Complete every item below before submitting **Speed Staff** (`in.speedmobileservice.staff`) for Google Play review:
+Complete every item below before submitting **Mr.iFix** (`in.speedmobileservice.staff`) for Google Play review:
 
-- [ ] **Store Listing — Text**: Fill App name (`Speed Staff`), Default language, Category (`Business`), Short description, and Full description.
+- [ ] **Store Listing — Text**: Fill App name (`Mr.iFix`), Default language, Category (`Business`), Short description, and Full description.
 - [ ] **Store Listing — Graphics**: Upload `512 × 512` App Icon, `1024 × 500` Feature Graphic, and at least 2 Phone screenshots.
 - [ ] **Contact Details**: Enter Developer email, Website (`https://speedmobileservice.in`), and Support URL.
 - [ ] **Privacy Policy**: Publish your Privacy Policy on a public HTTPS URL and add it in Play Console **App content → Privacy policy**.
